@@ -7,6 +7,7 @@ function Install-WingetPackage {
     param(
         [Parameter(Mandatory)][string]$Id,
         [Parameter(Mandatory)][string]$DisplayName,
+        [string]$Source,
         [switch]$Upgrade
     )
 
@@ -25,6 +26,7 @@ function Install-WingetPackage {
             '--accept-package-agreements', '--accept-source-agreements',
             '--disable-interactivity'
         )
+        if ($Source) { $arguments += @('--source', $Source) }
         for ($attempt = 1; $attempt -le 3; $attempt++) {
             $lastResult = Invoke-LoggedCommand -FilePath $winget.Path -ArgumentList $arguments -AllowedExitCode @(0, -1978335189) -IgnoreFailure
             if ($lastResult.Success) { break }
@@ -85,7 +87,17 @@ function Install-MissingSoftware {
 
         $upgrade = [bool]($state -and $state.installed)
         $success = Install-WingetPackage -Id $entry.wingetId -DisplayName $entry.displayName -Upgrade:$upgrade -WhatIf:$WhatIfPreference
-        $action = if ($upgrade) { 'UpgradeOrRepair' } else { 'Install' }
+        $usedFallback = $false
+        $fallbackProperty = $entry.PSObject.Properties['wingetFallback']
+        if (-not $success -and $fallbackProperty -and $fallbackProperty.Value) {
+            $fallback = $fallbackProperty.Value
+            if ($fallback.id -and $fallback.source) {
+                $usedFallback = $true
+                Write-BootstrapLog -Level WARN -Message "Trying the signed $($fallback.source) fallback for $($entry.displayName): $($fallback.id)."
+                $success = Install-WingetPackage -Id $fallback.id -Source $fallback.source -DisplayName $entry.displayName -WhatIf:$WhatIfPreference
+            }
+        }
+        $action = if ($usedFallback) { 'FallbackInstall' } elseif ($upgrade) { 'UpgradeOrRepair' } else { 'Install' }
         $results.Add([pscustomobject]@{ key = $key; action = $action; success = [bool]$success; reason = if ($success) { 'Completed' } else { 'FailedOrDeclined' } })
     }
     return @($results)

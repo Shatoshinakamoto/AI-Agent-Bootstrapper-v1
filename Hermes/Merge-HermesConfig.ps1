@@ -3,12 +3,17 @@
 param(
     [string]$AIAgentRoot = (Split-Path $PSScriptRoot -Parent),
     [string]$HermesConfigPath,
+    [string]$FragmentPath,
     [switch]$PreserveExistingManagedServers,
     [switch]$DryRun
 )
 
 Set-StrictMode -Version Latest
-$fragment = Join-Path $AIAgentRoot 'Config\hermes-mcp.json'
+$fragment = if ($FragmentPath) {
+    [IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables($FragmentPath))
+} else {
+    Join-Path $AIAgentRoot 'Config\hermes-mcp.json'
+}
 $helper = Join-Path $PSScriptRoot 'merge_hermes_config.py'
 $packageCatalog = Get-Content -LiteralPath (Join-Path $AIAgentRoot 'Config\mcp-packages.json') -Raw | ConvertFrom-Json
 $pyYamlVersion = $packageCatalog.packages.yaml.version

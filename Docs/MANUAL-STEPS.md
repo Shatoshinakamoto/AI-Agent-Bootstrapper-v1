@@ -89,7 +89,28 @@ Restart Hermes Desktop or type:
 
 The bootstrapper does not overwrite an existing Hermes identity/system prompt. Review `Hermes\system-prompt.txt`; if you want it applied globally, merge its text manually into `agent.system_prompt` (when no personality is selected), or adapt the workflow portion into a project `AGENTS.md`. Do not replace an existing `SOUL.md` or project instructions blindly.
 
-## 5. Test each MCP server
+### Review fragments for other MCP clients
+
+The bootstrapper also writes Claude, Codex, VS Code, Gemini CLI, GitHub Copilot, Cursor, and Windsurf fragments under `Config`. They are never installed automatically. Follow `Docs\MCP-CLIENT-CONFIGS.md`, back up each existing destination, and merge only its server object or TOML tables. Enable only clients you use—each open client launches a separate copy of every configured stdio server.
+
+## 5. Complete optional interactive MCP setup and test each server
+
+Hermes starts the generated lazy stdio MCP servers on demand. Filesystem, Memory, Windows, Git, Docker, and Playwright should **not** be registered as independent startup processes because Hermes owns their stdin/stdout channels.
+
+To review exact versions and perform visible package/browser setup in a separate PowerShell window:
+
+```powershell
+& "$AIAgentRoot\Scripts\Open-InteractiveMcpSetup.ps1" -AIAgentRoot $AIAgentRoot
+```
+
+The window keeps two package paths separate:
+
+- `npm ci` verifies/reinstalls the managed integrity-locked package tree.
+- exact-version `npx` fallback preparation may prompt before populating the user npm cache; it never uses `@latest`.
+
+The main bootstrap workflow opens this window before config generation. If you run the helper later and change package availability, rerun the bootstrapper with `-SkipInstall` before merging so `command` and `args` are regenerated for the selected mode.
+
+Then test the Hermes-managed servers:
 
 ```powershell
 & "$AIAgentRoot\Hermes\Test-HermesMCPs.ps1" -AIAgentRoot $AIAgentRoot
@@ -202,6 +223,16 @@ The config uses Microsoft Edge, isolated sessions, URL token redaction, and no r
 ```
 
 Do not grant geolocation, clipboard, camera, microphone, notifications, persistent profiles, secrets files, or unrestricted file access unless a specific reviewed workflow requires them.
+
+Hermes launches the pinned Playwright command lazily over stdio and owns its process lifetime. The same is true for Windows, Filesystem, Git, Docker, and Memory. Do not create Windows startup tasks for these servers: a separately started stdio process has no Hermes-owned stdin/stdout channel and is redundant.
+
+If an earlier preview registered a task named `AI-Agent Playwright MCP`, remove that legacy task after stopping any verified process it launched:
+
+```powershell
+Unregister-ScheduledTask -TaskName 'AI-Agent Playwright MCP' -Confirm:$false
+```
+
+Then merge the normal `Config\hermes-mcp.json` fragment and restart Hermes or run `/reload-mcp`.
 
 ## 11. Collect Docker diagnostics when needed
 

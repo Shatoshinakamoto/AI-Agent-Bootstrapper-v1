@@ -36,6 +36,10 @@ def test_software_catalog_has_unique_required_components() -> None:
     for key in ("Git", "PowerShell", "Python", "Node", "Docker", "Wireshark", "Sysinternals", "Uv"):
         assert by_key[key]["wingetId"], key
         assert by_key[key]["commands"], key
+    assert by_key["Sysinternals"]["wingetFallback"] == {
+        "id": "9P7KNL5RWT25",
+        "source": "msstore",
+    }
 
 
 def test_mcp_catalog_is_pinned_and_complete() -> None:
@@ -79,6 +83,8 @@ def test_windows_powershell_launcher_and_core_are_split() -> None:
     assert "Microsoft.PowerShell" in launcher
     assert "Bootstrap.Core.ps1" in launcher
     assert "AI_AGENT_BOOTSTRAP_PARAMETERS" in launcher
+    assert "[switch]$OpenInteractiveMcpSetup" in launcher
+    assert "[switch]$OpenInteractiveMcpSetup" in core
 
 
 def test_registry_discovery_guards_optional_values_under_strict_mode() -> None:
@@ -86,6 +92,7 @@ def test_registry_discovery_guards_optional_values_under_strict_mode() -> None:
     assert "$_.WindowsInstaller" not in source
     assert "$properties['WindowsInstaller']" in source
     assert "[AllowEmptyCollection()][object[]]$RegistryRecords" in source
+    assert "Microsoft.SysinternalsSuite_8wekyb3d8bbwe\\Procmon.exe" in source
 
 
 def test_configuration_discovery_accepts_an_empty_candidate_list() -> None:
@@ -99,6 +106,8 @@ def test_winget_upgrade_falls_back_and_busy_installs_retry() -> None:
     assert "$noApplicationsFoundExitCode = -1978335212" in source
     assert "$installInProgressExitCode = -1978334974" in source
     assert "Start-Sleep -Seconds 15" in source
+    assert "@('--source', $Source)" in source
+    assert "$entry.PSObject.Properties['wingetFallback']" in source
 
 
 def test_powershell_does_not_assign_read_only_automatic_variables() -> None:
@@ -119,9 +128,60 @@ def test_generated_config_code_mentions_all_required_servers_and_safety_flags() 
     for name in ("windows", "filesystem", "git", "docker", "playwright", "microsoft-learn", "memory"):
         assert name in source
     assert "trust = 'untrusted'" in source
+    assert source.count("lazy = $true") == 6
+    assert "Test-IsSimpleYamlMapping" in source
+    assert "-is [pscustomobject]" not in source
+    assert "Refusing to write Hermes YAML because a scalar path was serialized" in source
     assert "--allow-unrestricted-file-access" not in source
     assert "--no-sandbox" not in source
     assert "--isolated" in source
+
+
+def test_multi_client_mcp_artifacts_cover_major_windows_developer_clients() -> None:
+    core = (ROOT / "Bootstrap.Core.ps1").read_text(encoding="utf-8")
+    source = (ROOT / "MCP/Generate-ClientConfigs.ps1").read_text(encoding="utf-8")
+    assert "MCP\\Generate-ClientConfigs.ps1" in core
+    for artifact in (
+        "claude-mcp.json",
+        "codex-mcp.toml",
+        "vscode-mcp.json",
+        "gemini-mcp.json",
+        "copilot-mcp.json",
+        "cursor-mcp.json",
+        "windsurf-mcp.json",
+        "mcp-client-targets.json",
+    ):
+        assert artifact in source
+    assert "mcpServers" in source
+    assert "mcp_servers" in source
+    assert "servers =" in source
+    assert "httpUrl" in source
+    assert "trust'] = $false" in source
+    assert "@latest" not in source
+    assert "Generated fragments never overwrite an existing client configuration" in source
+
+
+def test_interactive_mcp_setup_keeps_hermes_as_process_lifecycle_owner() -> None:
+    core = (ROOT / "Bootstrap.Core.ps1").read_text(encoding="utf-8")
+    interactive = (ROOT / "Scripts/Open-InteractiveMcpSetup.ps1").read_text(encoding="utf-8")
+    validation = (ROOT / "Validation/Invoke-Validation.ps1").read_text(encoding="utf-8")
+    assert core.index("$interactiveMcpSetupScript =") < core.index("Stage 6 of 9")
+    assert "Start-Process" in interactive and "-EncodedCommand" in interactive
+    assert "'--package' $spec '--call'" in interactive
+    assert "@latest" not in interactive
+    assert "Hermes still owns each process and stdin/stdout channel" in interactive
+    assert "Register-ScheduledTask" not in interactive
+    assert "playwright-mcp-http" not in interactive
+    for name in (
+        "Start-PlaywrightMcpServer.ps1",
+        "Stop-PlaywrightMcpServer.ps1",
+        "Register-PlaywrightMcpStartup.ps1",
+        "Unregister-PlaywrightMcpStartup.ps1",
+    ):
+        assert not (ROOT / "Scripts" / name).exists()
+    assert "Legacy Playwright startup task" in validation
+    assert "Hermes now owns the stdio server lifecycle" in validation
+    assert "Playwright HTTP binding" not in validation
 
 
 def test_no_unpinned_runtime_package_invocations_in_generated_config() -> None:

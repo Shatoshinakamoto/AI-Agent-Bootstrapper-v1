@@ -55,6 +55,44 @@ def test_merge_preserves_unrelated_settings_and_deep_merges_managed_server() -> 
     assert existing["mcp_servers"]["git"]["command"] == "old-git"
 
 
+def test_switching_managed_server_transport_removes_stale_fields() -> None:
+    existing = {
+        "mcp_servers": {
+            "example": {
+                "command": "example-mcp",
+                "args": ["--stdio"],
+                "env": {"OLD": "value"},
+                "tools": {"include": ["example_read"]},
+            }
+        }
+    }
+    url_fragment = {
+        "mcp_servers": {
+            "example": {
+                "url": "https://example.invalid/mcp",
+                "enabled": True,
+                "trust": "untrusted",
+            }
+        }
+    }
+    url_result, changed = merge.merge_config(existing, url_fragment, replace_managed_servers=True)
+    example = url_result["mcp_servers"]["example"]
+    assert example["url"] == "https://example.invalid/mcp"
+    assert "command" not in example
+    assert "args" not in example
+    assert "env" not in example
+    assert example["tools"] == {"include": ["example_read"]}
+    assert changed == ["example"]
+
+    stdio_fragment = {
+        "mcp_servers": {"example": {"command": "example-mcp", "args": ["--stdio"]}}
+    }
+    stdio_result, changed = merge.merge_config(url_result, stdio_fragment, replace_managed_servers=True)
+    assert stdio_result["mcp_servers"]["example"]["command"] == "example-mcp"
+    assert "url" not in stdio_result["mcp_servers"]["example"]
+    assert changed == ["example"]
+
+
 def test_preserve_existing_managed_server_mode_only_adds_missing() -> None:
     existing = {"mcp_servers": {"git": {"command": "user-git"}}}
     fragment = {

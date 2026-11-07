@@ -70,6 +70,17 @@ function ConvertTo-YamlScalar {
     return "'$( ([string]$Value) -replace "'", "''" )'"
 }
 
+function Test-IsSimpleYamlMapping {
+    [CmdletBinding()]
+    param($Value)
+
+    # PowerShell's broad PSCustomObject type test also matches some adapted scalars
+    # (notably provider-derived path strings), which would serialize as `Length` maps.
+    if ($null -eq $Value) { return $false }
+    if ($Value -is [System.Collections.IDictionary]) { return $true }
+    return $Value.GetType().FullName -eq 'System.Management.Automation.PSCustomObject'
+}
+
 function ConvertTo-SimpleYaml {
     [CmdletBinding()]
     param(
@@ -80,16 +91,17 @@ function ConvertTo-SimpleYaml {
     $prefix = ' ' * $Indent
     $lines = [System.Collections.Generic.List[string]]::new()
     $isDictionary = $InputObject -is [System.Collections.IDictionary]
+    $isCustomObject = $null -ne $InputObject -and $InputObject.GetType().FullName -eq 'System.Management.Automation.PSCustomObject'
     $properties = if ($isDictionary) {
         @($InputObject.Keys | ForEach-Object { [pscustomobject]@{ Name = [string]$_; Value = $InputObject[$_] } })
-    } elseif ($InputObject -is [pscustomobject]) {
+    } elseif ($isCustomObject) {
         @($InputObject.PSObject.Properties | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Value = $_.Value } })
     } else { @() }
 
     if ($properties.Count -gt 0) {
         foreach ($property in $properties) {
             $value = $property.Value
-            $isMap = $value -is [System.Collections.IDictionary] -or $value -is [pscustomobject]
+            $isMap = Test-IsSimpleYamlMapping -Value $value
             $isList = $value -is [System.Collections.IEnumerable] -and $value -isnot [string] -and -not $isMap
             if ($isMap) {
                 $lines.Add("$prefix$($property.Name):")
@@ -100,7 +112,7 @@ function ConvertTo-SimpleYaml {
                 else {
                     $lines.Add("$prefix$($property.Name):")
                     foreach ($item in $array) {
-                        if ($item -is [System.Collections.IDictionary] -or $item -is [pscustomobject]) {
+                        if (Test-IsSimpleYamlMapping -Value $item) {
                             $lines.Add("$(' ' * ($Indent + 2))-")
                             foreach ($line in ConvertTo-SimpleYaml -InputObject $item -Indent ($Indent + 4)) { $lines.Add($line) }
                         } else { $lines.Add("$(' ' * ($Indent + 2))- $(ConvertTo-YamlScalar $item)") }
@@ -147,6 +159,7 @@ function New-HermesMcpConfig {
             args = @($windowsLaunch.args)
             env = [ordered]@{ ANONYMIZED_TELEMETRY = 'false'; WINDOWS_MCP_CONTROL_POLICY = 'balanced' }
             enabled = $true
+            lazy = $true
             trust = 'untrusted'
             connect_timeout = 180
             timeout = 300
@@ -155,6 +168,7 @@ function New-HermesMcpConfig {
             command = $filesystemLaunch.command
             args = @($filesystemLaunch.args)
             enabled = $true
+            lazy = $true
             trust = 'untrusted'
             connect_timeout = 120
             timeout = 180
@@ -163,6 +177,7 @@ function New-HermesMcpConfig {
             command = $gitLaunch.command
             args = @($gitLaunch.args)
             enabled = $true
+            lazy = $true
             trust = 'untrusted'
             connect_timeout = 120
             timeout = 180
@@ -171,6 +186,7 @@ function New-HermesMcpConfig {
             command = $dockerLaunch.command
             args = @($dockerLaunch.args)
             enabled = $true
+            lazy = $true
             trust = 'untrusted'
             connect_timeout = 120
             timeout = 300
@@ -179,6 +195,7 @@ function New-HermesMcpConfig {
             command = $playwrightLaunch.command
             args = @($playwrightLaunch.args)
             enabled = $true
+            lazy = $true
             trust = 'untrusted'
             connect_timeout = 180
             timeout = 300
@@ -196,6 +213,7 @@ function New-HermesMcpConfig {
             args = @($memoryLaunch.args)
             env = [ordered]@{ MEMORY_FILE_PATH = (Join-Path $AIAgentRoot 'MCP\Memory\memory.jsonl') }
             enabled = $true
+            lazy = $true
             trust = 'untrusted'
             connect_timeout = 120
             timeout = 180
@@ -214,9 +232,13 @@ function New-HermesMcpConfig {
     }
     $jsonPath = Join-Path $AIAgentRoot 'Config\hermes-mcp.json'
     $yamlPath = Join-Path $AIAgentRoot 'Config\hermes-mcp.yaml'
-    if ($PSCmdlet.ShouldProcess($yamlPath, 'Generate pinned Hermes MCP configuration')) {
-        Save-JsonFile -InputObject $config -Path $jsonPath -Depth 30
+    $clientConfigPaths = $null
+    if ($PSCmdlet.ShouldProcess((Join-Path $AIAgentRoot 'Config'), 'Generate pinned multi-client MCP configuration artifacts')) {
         $yaml = (ConvertTo-SimpleYaml -InputObject $config) -join "`n"
+        if ($yaml -match '(?m)^\s+Length\s*:') {
+            throw 'Refusing to write Hermes YAML because a scalar path was serialized as a Length mapping.'
+        }
+        Save-JsonFile -InputObject $config -Path $jsonPath -Depth 30
         Set-Content -LiteralPath $yamlPath -Value "$yaml`n" -Encoding utf8
         $launchModes = [ordered]@{
             windows = $windowsLaunch.launchMode; filesystem = $filesystemLaunch.launchMode
@@ -225,6 +247,13 @@ function New-HermesMcpConfig {
             'microsoft-learn' = 'remote-http'
         }
         Save-JsonFile -InputObject $launchModes -Path (Join-Path $AIAgentRoot 'Config\mcp-launch-modes.json')
+        $clientConfigPaths = New-McpClientConfigArtifacts -AIAgentRoot $AIAgentRoot -Servers $servers
     }
-    return [pscustomobject]@{ config = $config; yamlPath = $yamlPath; jsonPath = $jsonPath; servers = @($servers.Keys) }
+    return [pscustomobject]@{
+        config = $config
+        yamlPath = $yamlPath
+        jsonPath = $jsonPath
+        clientConfigs = $clientConfigPaths
+        servers = @($servers.Keys)
+    }
 }

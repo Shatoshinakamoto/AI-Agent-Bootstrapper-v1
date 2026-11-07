@@ -94,6 +94,14 @@ function Invoke-AIAgentValidation {
         'Access map' = 'Config\access-map.json'
         'Hermes MCP YAML' = 'Config\hermes-mcp.yaml'
         'Hermes MCP merge fragment' = 'Config\hermes-mcp.json'
+        'Claude MCP fragment' = 'Config\claude-mcp.json'
+        'Codex MCP fragment' = 'Config\codex-mcp.toml'
+        'VS Code MCP fragment' = 'Config\vscode-mcp.json'
+        'Gemini MCP fragment' = 'Config\gemini-mcp.json'
+        'GitHub Copilot MCP fragment' = 'Config\copilot-mcp.json'
+        'Cursor MCP fragment' = 'Config\cursor-mcp.json'
+        'Windsurf MCP fragment' = 'Config\windsurf-mcp.json'
+        'MCP client target manifest' = 'Config\mcp-client-targets.json'
         'MCP launch modes' = 'Config\mcp-launch-modes.json'
         'npm MCP package manifest' = 'Config\mcp-npm-package.json'
         'npm MCP integrity lock' = 'Config\mcp-npm-package-lock.json'
@@ -160,6 +168,11 @@ function Invoke-AIAgentValidation {
         $npcap = Test-Path -LiteralPath (Join-Path $env:SystemRoot 'System32\Npcap')
         if ($npcap) { $results.Add((New-ValidationResult PASS Software 'Npcap' 'Npcap driver directory detected.')) }
         else { $results.Add((New-ValidationResult WARNING Software 'Npcap' 'Npcap was not detected.' 'Use the Wireshark installer to select Npcap options appropriate for your security policy.')) }
+
+        $legacyPlaywrightTask = Get-ScheduledTask -TaskName 'AI-Agent Playwright MCP' -ErrorAction SilentlyContinue
+        if ($legacyPlaywrightTask) {
+            $results.Add((New-ValidationResult WARNING Security 'Legacy Playwright startup task' 'A redundant Playwright MCP at-logon task from an earlier preview is still registered. Hermes now owns the stdio server lifecycle.' "Stop its process if running, then remove it with: Unregister-ScheduledTask -TaskName 'AI-Agent Playwright MCP' -Confirm:`$false"))
+        }
     }
 
     foreach ($server in $McpServers) {

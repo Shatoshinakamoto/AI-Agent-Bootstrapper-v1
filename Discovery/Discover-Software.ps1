@@ -141,7 +141,13 @@ function Get-KnownExecutableCandidates {
         'Uvx' { @((Join-Path $userProfilePath '.local\bin\uvx.exe'), (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\uvx.exe')) }
         'Wireshark' { @((Join-Path $env:ProgramFiles 'Wireshark\Wireshark.exe')) }
         'Npcap' { @((Join-Path $env:SystemRoot 'System32\Npcap\NpcapHelper.exe'), (Join-Path $env:SystemRoot 'System32\Npcap\NPFInstall.exe')) }
-        'Sysinternals' { @((Join-Path $env:ProgramFiles 'Sysinternals Suite\Procmon64.exe'), (Join-Path $env:ProgramFiles 'Sysinternals\Procmon64.exe')) }
+        'Sysinternals' { @(
+            (Join-Path $env:ProgramFiles 'Sysinternals Suite\Procmon64.exe'),
+            (Join-Path $env:ProgramFiles 'Sysinternals\Procmon64.exe'),
+            (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\Procmon64.exe'),
+            (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\Procmon.exe'),
+            (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\Microsoft.SysinternalsSuite_8wekyb3d8bbwe\Procmon.exe')
+        ) }
         'Hermes' { @((Join-Path $env:LOCALAPPDATA 'hermes\bin\hermes.exe'), (Join-Path $env:LOCALAPPDATA 'hermes\hermes.exe'), (Join-Path $userProfilePath '.local\bin\hermes.exe')) }
         default { @() }
     }

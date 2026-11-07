@@ -5,7 +5,7 @@
 .DESCRIPTION
     Performs discovery before installation, installs only missing catalog items,
     rediscovers actual locations, builds a least-privilege MCP access map, installs
-    pinned MCP packages, generates Hermes configuration, and writes validation and
+    pinned MCP packages, generates multi-client MCP configuration, and writes validation and
     remediation reports. Sensitive persistent changes remain explicit opt-ins.
 .EXAMPLE
     .\Bootstrap.ps1
@@ -32,6 +32,7 @@ param(
     [switch]$SkipInstall,
     [switch]$InstallWiresharkSilently,
     [switch]$SkipMcpInstall,
+    [switch]$OpenInteractiveMcpSetup,
     [switch]$InstallHermes,
     [switch]$AcceptRemoteScripts,
     [switch]$IncludeHermesDesktop,
@@ -58,6 +59,7 @@ $functionScripts = @(
     'Install\Install-Software.ps1',
     'Install\Install-Hermes.ps1',
     'MCP\Install-MCPs.ps1',
+    'MCP\Generate-ClientConfigs.ps1',
     'MCP\Generate-HermesConfig.ps1',
     'Validation\Invoke-Validation.ps1',
     'Reports\Generate-SetupSummary.ps1'
@@ -170,7 +172,7 @@ if (-not $IsWindows -and -not $WhatIfPreference) { throw 'This bootstrapper must
 $AIAgentRoot = Select-AIAgentRoot -Requested $AIAgentRoot -Choice $RootChoice -NonInteractiveMode:$NonInteractive
 if ($WhatIfPreference) {
     Write-Host "WHAT IF: AI-Agent root would be $AIAgentRoot" -ForegroundColor Yellow
-    Write-Host 'WHAT IF: discovery, selective installation, rediscovery, workspace generation, MCP setup, Hermes config generation, and validation would run.'
+    Write-Host 'WHAT IF: discovery, selective installation, rediscovery, workspace generation, MCP setup, multi-client config generation, and validation would run.'
     return
 }
 
@@ -251,7 +253,25 @@ try {
         $mcpInstallResult = Install-McpPackages -AIAgentRoot $AIAgentRoot -PackageCatalogPath $mcpCatalogPath
     }
 
-    Write-StageHeader -Name 'Stage 6 of 9 - Generate Hermes MCP configuration'
+    # Run visible package choices before generation so command/args reflect the
+    # managed local entrypoints or exact-version fallback mode the operator chose.
+    $launchInteractiveMcpSetup = [bool]$OpenInteractiveMcpSetup
+    if (-not $launchInteractiveMcpSetup -and -not $NonInteractive) {
+        $launchInteractiveMcpSetup = Read-YesNo -Prompt 'Open a separate PowerShell window for locked npm, exact-version npx fallback, and Playwright browser setup?' -Default:$false
+    }
+    if ($launchInteractiveMcpSetup) {
+        $interactiveMcpSetupScript = Join-Path $AIAgentRoot 'Scripts\Open-InteractiveMcpSetup.ps1'
+        try {
+            & $interactiveMcpSetupScript -AIAgentRoot $AIAgentRoot
+            $updatedMcpInstallResult = Read-JsonFile -Path (Join-Path $AIAgentRoot 'Config\mcp-installation.json')
+            if ($updatedMcpInstallResult) { $mcpInstallResult = $updatedMcpInstallResult }
+            Write-BootstrapLog -Level INFO -Message 'Interactive MCP setup window completed before multi-client config generation.'
+        } catch {
+            Write-BootstrapLog -Level WARN -Message "Interactive MCP setup did not complete: $($_.Exception.Message)"
+        }
+    }
+
+    Write-StageHeader -Name 'Stage 6 of 9 - Generate Hermes and cross-client MCP configurations'
     $hermesConfig = New-HermesMcpConfig -AIAgentRoot $AIAgentRoot -PackageCatalogPath $mcpCatalogPath `
         -AccessMap $accessMap -Environment $environment -ProjectRoots $approvedProjects `
         -ConstrainGitToPrimaryProject:$ConstrainGitToPrimaryProject
@@ -306,11 +326,13 @@ if ($failCount) {
 Write-Host '  Status:  READY FOR MANUAL REVIEW' -ForegroundColor Green
 Write-Host "`nManual steps remaining:" -ForegroundColor Yellow
 Write-Host '  1. Open Config\SetupSummary.md and review access-map.json and hermes-mcp.yaml.'
-Write-Host '  2. Launch Docker Desktop and complete its first-run WSL/Hyper-V choices.'
-Write-Host '  3. Review/install Npcap interactively if packet capture was deferred.'
-Write-Host '  4. Dry-run, then run Hermes\Merge-HermesConfig.ps1; restart Hermes or use /reload-mcp.'
-Write-Host '  5. Run Hermes\Test-HermesMCPs.ps1 and begin with the documented read-only tests.'
-Write-Host '  6. Review Config\sysmonconfig.xml before elevated Sysmon installation.'
-Write-Host '  7. Opt into PowerShell transcripts or ProcMon scheduling only after retention/privacy review.'
+Write-Host '  2. Review Docs\MCP-CLIENT-CONFIGS.md before merging any Claude, Codex, VS Code, Gemini, Copilot, Cursor, or Windsurf fragment.'
+Write-Host '  3. Launch Docker Desktop and complete its first-run WSL/Hyper-V choices.'
+Write-Host '  4. Review/install Npcap interactively if packet capture was deferred.'
+Write-Host '  5. Dry-run, then run Hermes\Merge-HermesConfig.ps1; restart Hermes or use /reload-mcp.'
+Write-Host '  6. Use Scripts\Open-InteractiveMcpSetup.ps1 for visible npm/npx/browser setup when needed.'
+Write-Host '  7. Run Hermes\Test-HermesMCPs.ps1 and begin with the documented read-only tests.'
+Write-Host '  8. Review Config\sysmonconfig.xml before elevated Sysmon installation.'
+Write-Host '  9. Opt into transcripts or ProcMon scheduling only after security/privacy review.'
 Write-Host "Full instructions: $AIAgentRoot\Docs\MANUAL-STEPS.md" -ForegroundColor Cyan
 exit 0

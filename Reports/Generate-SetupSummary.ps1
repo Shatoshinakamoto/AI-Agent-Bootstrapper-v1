@@ -70,6 +70,7 @@ function New-SetupSummary {
 - A drive-agnostic workspace under ``$AIAgentRoot``.
 - Machine inventory and discovered software/configuration/log locations.
 - Pinned Windows, Filesystem, Git, Docker, Playwright, Microsoft Learn, and Memory MCP launch definitions.
+- Client-specific MCP fragments for Hermes, Claude, Codex, VS Code, Gemini CLI, GitHub Copilot, Cursor, and Windsurf.
 - Narrow filesystem access rooted at the workspace and explicitly approved projects.
 - Debugging templates and helper scripts for PowerShell, ProcMon, Sysmon, Docker, Playwright, Hermes, and validation.
 - Generated Hermes capability prompt at ``$AIAgentRoot\Hermes\system-prompt.txt``.
@@ -131,15 +132,16 @@ $($validationRows -join "`n")
 ## Required manual review
 
 1. **Hermes merge:** inspect ``Config\hermes-mcp.yaml`` and run ``Hermes\Merge-HermesConfig.ps1 -AIAgentRoot '$AIAgentRoot'`` from PowerShell 7. It creates a timestamped backup. Restart Hermes Desktop or use ``/reload-mcp``.
-2. **Capability prompt:** review ``Hermes\system-prompt.txt``. If desired, merge its text manually into Hermes ``agent.system_prompt`` or adapt it to a project ``AGENTS.md``; do not overwrite existing ``SOUL.md``/instructions.
-3. **MCP tests:** run ``Hermes\Test-HermesMCPs.ps1 -AIAgentRoot '$AIAgentRoot'``. Review every server's advertised tools before approving mutating calls.
-4. **Docker Desktop:** launch it, accept only terms you approve, choose WSL/Hyper-V settings, and wait for ``docker info`` to succeed. Docker MCP controls the Docker daemon; containers are not security sandboxes.
-5. **Npcap/Wireshark:** use the interactive Wireshark installer if Npcap is absent. Decide whether non-admin packet capture, raw 802.11 traffic, and WinPcap compatibility are appropriate for your policy.
-6. **Sysmon:** review ``Config\sysmonconfig.xml``. Install only from an elevated terminal with ``Scripts\Install-Sysmon.ps1``. Monitor event volume and retention.
-7. **PowerShell transcripts:** review privacy/retention risk, then opt in with ``Scripts\Enable-PowerShellTranscription.ps1``. Commands and output may contain secrets.
-8. **ProcMon:** use on demand with ``Scripts\Start-ProcMon.ps1`` and ``Stop-ProcMon.ps1``. Continuous capture is opt-in and can be large/sensitive.
-9. **Playwright:** keep isolated sessions unless a persistent profile is explicitly needed. Install/verify the selected browser with ``Scripts\Install-PlaywrightBrowser.ps1``.
-10. **Filesystem scope:** do not add entire drives, ``.ssh``, browser profiles, credential stores, or broad user folders without explicit review.
+2. **Other MCP clients:** review ``Docs\MCP-CLIENT-CONFIGS.md`` and ``Config\mcp-client-targets.json``. Back up each existing Claude, Codex, VS Code, Gemini, Copilot, Cursor, or Windsurf config and merge only the fragment for clients you use; never overwrite a full config.
+3. **Capability prompt:** review ``Hermes\system-prompt.txt``. If desired, merge its text manually into Hermes ``agent.system_prompt`` or adapt it to a project ``AGENTS.md``; do not overwrite existing ``SOUL.md``/instructions.
+4. **MCP setup/tests:** Hermes lazily starts and supervises the configured stdio servers. For visible locked npm, exact-version npx fallback, and browser setup, run ``Scripts\Open-InteractiveMcpSetup.ps1 -AIAgentRoot '$AIAgentRoot'``. If package availability changes, rerun the bootstrapper with ``-SkipInstall`` before merging so command paths are regenerated. Then run ``Hermes\Test-HermesMCPs.ps1 -AIAgentRoot '$AIAgentRoot'`` and review every advertised tool.
+5. **Docker Desktop:** launch it, accept only terms you approve, choose WSL/Hyper-V settings, and wait for ``docker info`` to succeed. Docker MCP controls the Docker daemon; containers are not security sandboxes.
+6. **Npcap/Wireshark:** use the interactive Wireshark installer if Npcap is absent. Decide whether non-admin packet capture, raw 802.11 traffic, and WinPcap compatibility are appropriate for your policy.
+7. **Sysmon:** review ``Config\sysmonconfig.xml``. Install only from an elevated terminal with ``Scripts\Install-Sysmon.ps1``. Monitor event volume and retention.
+8. **PowerShell transcripts:** review privacy/retention risk, then opt in with ``Scripts\Enable-PowerShellTranscription.ps1``. Commands and output may contain secrets.
+9. **ProcMon:** use on demand with ``Scripts\Start-ProcMon.ps1`` and ``Stop-ProcMon.ps1``. Continuous capture is opt-in and can be large/sensitive.
+10. **Playwright:** keep isolated client-owned stdio. Install/verify the browser with ``Scripts\Install-PlaywrightBrowser.ps1``; do not register a redundant Windows startup process.
+11. **Filesystem scope:** do not add entire drives, ``.ssh``, browser profiles, credential stores, or broad user folders without explicit review.
 
 ## Suggested Hermes smoke tests
 
@@ -170,14 +172,18 @@ Then ask Hermes to perform read-only tasks first:
 - ``Config\environment.json`` — discovered machine state
 - ``Config\projects.json`` — project and manifest inventory
 - ``Config\access-map.json`` — approved roots and risk decisions
-- ``Config\hermes-mcp.yaml`` — human-reviewable generated MCP config
-- ``Config\hermes-mcp.json`` — machine merge fragment
+- ``Config\hermes-mcp.yaml`` — human-reviewable Hermes MCP config
+- ``Config\hermes-mcp.json`` — Hermes merge fragment
+- ``Config\claude-mcp.json`` / ``Config\codex-mcp.toml`` — Claude and Codex fragments
+- ``Config\vscode-mcp.json`` / ``Config\gemini-mcp.json`` — VS Code and Gemini CLI fragments
+- ``Config\copilot-mcp.json`` / ``Config\cursor-mcp.json`` / ``Config\windsurf-mcp.json`` — portable client fragments
+- ``Config\mcp-client-targets.json`` — formats and common Windows destinations
 - ``Hermes\system-prompt.txt`` — generated capability and safety prompt
 - ``Logs\Bootstrap`` — setup logs
 - ``Logs\Validation`` — validation reports
 - ``Workspace`` — environment notes, current issues, known fixes, sessions
 
-See ``Docs\MANUAL-STEPS.md``, ``Docs\SECURITY.md``, and ``Docs\TROUBLESHOOTING.md`` in the project for more detail.
+See ``Docs\MCP-CLIENT-CONFIGS.md``, ``Docs\MANUAL-STEPS.md``, ``Docs\SECURITY.md``, and ``Docs\TROUBLESHOOTING.md`` in the project for more detail.
 "@
 
     $path = Join-Path $AIAgentRoot 'Config\SetupSummary.md'

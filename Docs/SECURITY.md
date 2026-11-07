@@ -51,6 +51,8 @@ The generated configuration uses an isolated in-memory browser profile, does not
 
 Do not point it at a daily-use browser profile. Add allowed origins only after reviewing redirect and third-party request behavior; origin lists are not complete security boundaries.
 
+The generated Hermes transport uses stdio with `lazy: true`, which limits the server lifetime to the Hermes session. Every supported client fragment likewise lets that client own the Playwright process and its stdin/stdout channel. Do not register a separate logon process or expose browser automation through a persistent network listener. Never disable the browser sandbox, grant unrestricted file access, or enable shared browser context without a reviewed requirement.
+
 ### Microsoft Learn MCP
 
 The official anonymous Microsoft Learn endpoint is remote. Queries and metadata leave the workstation. Its generated entry is untrusted and has no credentials. Do not send proprietary source, logs, or customer data in documentation queries.
@@ -59,12 +61,18 @@ The official anonymous Microsoft Learn endpoint is remote. Queries and metadata 
 
 Memory persists to `MCP\Memory\memory.jsonl`. Store only non-sensitive facts. Memory can outlive a chat and influence future reasoning. Review and delete stale or untrusted entries.
 
+### Multiple MCP clients
+
+Claude, Codex, VS Code, Gemini CLI, Copilot, Cursor, Windsurf, and Hermes each enforce different trust and approval models. A setting such as Hermes `trust: untrusted` does not transfer to another client. The generated fragments use only supported conservative fields—such as Gemini `trust: false`—and otherwise rely on the destination client's prompts. Review those prompts and never assume identical policy.
+
+Each active client launches its own stdio subprocesses. Loading every fragment simultaneously duplicates process, filesystem, Docker, browser, and memory capabilities; enable only clients that are actively needed. Multiple Memory subprocesses also target the same `MCP\Memory\memory.jsonl`, so avoid concurrent writers. Generated fragments contain no credentials and never overwrite destination files automatically.
+
 ## Package supply chain
 
 - npm/PyPI package identities and exact versions are pinned in `Config/mcp-packages.json`.
 - npm top-level and transitive versions/integrity hashes are locked in `Config/mcp-npm-package-lock.json`; installation uses `npm ci --ignore-scripts` in a local managed prefix and disables audit/fund network noise.
 - uv tools use managed tool/bin directories.
-- On-demand `npx`/`uvx` is a fallback only when local installation is skipped or fails; it can fetch code on first server connection.
+- On-demand `npx`/`uvx` is a fallback only when local installation is skipped or fails; it can fetch code on first server connection. The visible interactive setup uses exact `package@version` specs and never `@latest`, but npx cache preparation remains outside the managed transitive lock and therefore requires separate confirmation.
 - Winget IDs are exact but Winget sources and publisher signatures remain external trust dependencies.
 - The optional Hermes installer is a mutable remote PowerShell script. It is never run without both `-InstallHermes` and `-AcceptRemoteScripts`. The downloaded file's SHA-256 is logged, but no immutable hash is pinned.
 

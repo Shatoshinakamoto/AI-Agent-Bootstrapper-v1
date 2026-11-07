@@ -174,6 +174,16 @@ Common causes:
 
 After changing config, restart Hermes Desktop or run `/reload-mcp`.
 
+## Claude, Codex, VS Code, Gemini, Copilot, Cursor, or Windsurf does not load MCPs
+
+The generated files are fragments and are not copied into client settings automatically. Check `Config\mcp-client-targets.json` and `Docs\MCP-CLIENT-CONFIGS.md`, then confirm that you merged the correct top-level object:
+
+- Claude, Gemini, Copilot, Cursor, and Windsurf use the generated `mcpServers` object.
+- VS Code uses the generated `servers` object in `.vscode\mcp.json`.
+- Codex uses the generated `[mcp_servers."name"]` TOML tables.
+
+Do not rename `mcpServers` to `mcp_servers` or copy the Hermes-only `lazy`/`trust` fields into another client. Confirm the generated absolute executable and entrypoint paths still exist, then use the client's MCP list/status command. If package availability changed, rerun the bootstrapper so all fragments are regenerated from one launch definition.
+
 ## Filesystem server cannot see a project
 
 Discovery does not grant access automatically. Confirm the root in:
@@ -194,16 +204,34 @@ Then merge config and reload MCP. Do not solve a narrow missing path by granting
 
 The server intentionally does not use `--allow-unrestricted-file-access`. Put test fixtures inside an approved workspace/project root and launch Hermes from the intended workspace context. Keep uploads non-sensitive. Avoid persistent profile or secrets-file options.
 
-## ProcMon not found
+## A legacy Playwright startup task is detected
 
-Sysinternals Suite may be installed under a Winget package directory not yet on PATH. The helper searches common and bounded Winget locations. Confirm:
+Current generated config uses Hermes-owned lazy stdio and does not need a startup task or network listener. If validation finds the task created by an earlier preview, inspect it, stop only the verified process it launched, and remove the task:
+
+```powershell
+Get-ScheduledTask -TaskName 'AI-Agent Playwright MCP' -ErrorAction SilentlyContinue | Format-List *
+Unregister-ScheduledTask -TaskName 'AI-Agent Playwright MCP' -Confirm:$false
+```
+
+Merge the normal `Config\hermes-mcp.json` fragment, restart Hermes (or run `/reload-mcp`), and test `hermes mcp test playwright`. Do not replace stdio with a persistent listener merely to make startup independent of Hermes.
+
+## ProcMon not found or the Sysinternals ZIP hash does not match
+
+The community Winget package downloads a Microsoft-hosted ZIP whose contents can change before its manifest hash is refreshed. The bootstrapper never bypasses a hash mismatch; it falls back to Microsoft's signed Store package (`9P7KNL5RWT25`). Sysinternals may then be exposed through Windows app-execution aliases instead of a traditional install directory. Confirm:
 
 ```powershell
 Get-Command Procmon64.exe,Procmon.exe -ErrorAction SilentlyContinue
+Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WindowsApps" -Filter 'Procmon*.exe' -Recurse -Depth 2
 Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Filter Procmon64.exe -Recurse -Depth 5
 ```
 
-Reinstall the signed Microsoft Sysinternals Suite if missing.
+If both sources failed, retry the signed Store package without overriding any security checks:
+
+```powershell
+winget install --id 9P7KNL5RWT25 --source msstore --exact --accept-package-agreements --accept-source-agreements
+```
+
+Then open a new terminal and rerun validation.
 
 ## Sysmon install/update fails
 
