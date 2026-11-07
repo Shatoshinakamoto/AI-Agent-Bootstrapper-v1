@@ -12,22 +12,44 @@ function Install-WingetPackage {
 
     $winget = Get-FirstCommand -Name @('winget.exe', 'winget')
     if (-not $winget) { throw "winget is required to install $DisplayName but was not found. Install App Installer from Microsoft Store." }
-    $verb = if ($Upgrade) { 'upgrade' } else { 'install' }
-    if (-not $PSCmdlet.ShouldProcess($DisplayName, "$verb with winget package $Id")) { return $false }
+    $verbs = if ($Upgrade) { @('upgrade', 'install') } else { @('install') }
+    $operation = if ($Upgrade) { 'upgrade, falling back to install when the existing package is not managed by Winget' } else { 'install' }
+    if (-not $PSCmdlet.ShouldProcess($DisplayName, "$operation with Winget package $Id")) { return $false }
 
-    $arguments = @(
-        $verb, '--id', $Id, '--exact', '--silent',
-        '--accept-package-agreements', '--accept-source-agreements',
-        '--disable-interactivity'
-    )
-    $result = Invoke-LoggedCommand -FilePath $winget.Path -ArgumentList $arguments -AllowedExitCode @(0, -1978335189) -IgnoreFailure
-    if (-not $result.Success) {
-        Write-BootstrapLog -Level WARN -Message "winget could not install $DisplayName ($Id). Exit code: $($result.ExitCode). Review the bootstrap log."
-        return $false
+    $installInProgressExitCode = -1978334974 # 0x8A150102
+    $noApplicationsFoundExitCode = -1978335212 # 0x8A150014
+    $lastResult = $null
+    foreach ($verb in $verbs) {
+        $arguments = @(
+            $verb, '--id', $Id, '--exact', '--silent',
+            '--accept-package-agreements', '--accept-source-agreements',
+            '--disable-interactivity'
+        )
+        for ($attempt = 1; $attempt -le 3; $attempt++) {
+            $lastResult = Invoke-LoggedCommand -FilePath $winget.Path -ArgumentList $arguments -AllowedExitCode @(0, -1978335189) -IgnoreFailure
+            if ($lastResult.Success) { break }
+            if ($lastResult.ExitCode -eq $installInProgressExitCode -and $attempt -lt 3) {
+                Write-BootstrapLog -Level WARN -Message "Another installer is active while processing $DisplayName. Retrying in 15 seconds (attempt $($attempt + 1) of 3)."
+                Start-Sleep -Seconds 15
+                continue
+            }
+            break
+        }
+        if ($lastResult.Success) {
+            Update-ProcessPath
+            Write-BootstrapLog -Level SUCCESS -Message "$DisplayName installation completed or was already satisfied."
+            return $true
+        }
+        if ($verb -eq 'upgrade' -and $lastResult.ExitCode -eq $noApplicationsFoundExitCode) {
+            Write-BootstrapLog -Level WARN -Message "Winget does not recognize the detected $DisplayName installation. Falling back to a package install."
+            continue
+        }
+        break
     }
-    Update-ProcessPath
-    Write-BootstrapLog -Level SUCCESS -Message "$DisplayName installation completed or was already satisfied."
-    return $true
+
+    $exitCode = if ($lastResult) { $lastResult.ExitCode } else { 'unknown' }
+    Write-BootstrapLog -Level WARN -Message "Winget could not install $DisplayName ($Id). Exit code: $exitCode. Review the bootstrap log."
+    return $false
 }
 
 function Install-MissingSoftware {

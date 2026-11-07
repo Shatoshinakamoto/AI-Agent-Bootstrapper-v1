@@ -35,7 +35,7 @@ function Find-ApplicationRecord {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)]$CatalogEntry,
-        [Parameter(Mandatory)][object[]]$RegistryRecords
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$RegistryRecords
     )
 
     foreach ($pattern in @($CatalogEntry.registryPatterns)) {

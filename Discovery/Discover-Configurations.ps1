@@ -5,7 +5,7 @@ Set-StrictMode -Version Latest
 function Add-ConfigurationCandidate {
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory)][System.Collections.Generic.List[object]]$List,
+        [Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Generic.List[object]]$List,
         [Parameter(Mandatory)][string]$Product,
         [Parameter(Mandatory)][string]$Path,
         [ValidateSet('Low', 'Medium', 'High')][string]$Risk = 'Medium',

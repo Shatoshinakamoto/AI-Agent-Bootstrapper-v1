@@ -170,7 +170,7 @@ function Invoke-AIAgentValidation {
 
 function Show-ValidationResults {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][object[]]$Results)
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Results)
     foreach ($result in $Results) {
         $color = switch ($result.status) {
             'PASS' { 'Green' }

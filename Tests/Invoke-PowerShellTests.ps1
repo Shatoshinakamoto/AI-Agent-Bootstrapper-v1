@@ -26,6 +26,7 @@ foreach ($file in @(Get-ChildItem -LiteralPath $root -Include $powerShellPattern
 
 Import-Module (Join-Path $root 'Modules\AIAgent.Common.psm1') -Force
 . (Join-Path $root 'Discovery\Build-AccessMap.ps1')
+. (Join-Path $root 'Discovery\Discover-Configurations.ps1')
 . (Join-Path $root 'Discovery\Discover-Projects.ps1')
 . (Join-Path $root 'Discovery\Discover-Software.ps1')
 . (Join-Path $root 'MCP\Generate-HermesConfig.ps1')
@@ -47,6 +48,12 @@ try {
     Save-JsonFile -InputObject ([ordered]@{ value = 42 }) -Path $jsonPath
     $readBack = Read-JsonFile -Path $jsonPath
     Assert-True ($readBack.value -eq 42) 'Atomic JSON round trip works'
+
+    $emptyConfigurationList = [System.Collections.Generic.List[object]]::new()
+    Add-ConfigurationCandidate -List $emptyConfigurationList -Product 'Test' -Path $project -Risk Low
+    Assert-True ($emptyConfigurationList.Count -eq 1) 'Configuration discovery accepts an initially empty candidate list'
+    $missingApplication = Find-ApplicationRecord -CatalogEntry ([pscustomobject]@{ registryPatterns = @('not-present') }) -RegistryRecords @()
+    Assert-True ($null -eq $missingApplication) 'Software discovery accepts an empty uninstall registry result'
 
     if ($IsWindows) {
         function script:Get-ItemProperty {
