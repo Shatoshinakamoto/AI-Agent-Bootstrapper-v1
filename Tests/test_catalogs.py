@@ -71,6 +71,22 @@ def test_npm_lock_matches_catalog_and_pins_integrity() -> None:
             assert entry.get("integrity", "").startswith("sha512-")
 
 
+def test_windows_powershell_launcher_and_core_are_split() -> None:
+    launcher = (ROOT / "Bootstrap.ps1").read_text(encoding="utf-8")
+    core = (ROOT / "Bootstrap.Core.ps1").read_text(encoding="utf-8")
+    assert launcher.startswith("#requires -Version 5.1")
+    assert core.startswith("#requires -Version 7.2")
+    assert "Microsoft.PowerShell" in launcher
+    assert "Bootstrap.Core.ps1" in launcher
+    assert "AI_AGENT_BOOTSTRAP_PARAMETERS" in launcher
+
+
+def test_registry_discovery_guards_optional_values_under_strict_mode() -> None:
+    source = (ROOT / "Discovery/Discover-Software.ps1").read_text(encoding="utf-8")
+    assert "$_.WindowsInstaller" not in source
+    assert "$properties['WindowsInstaller']" in source
+
+
 def test_generated_config_code_mentions_all_required_servers_and_safety_flags() -> None:
     source = (ROOT / "MCP/Generate-HermesConfig.ps1").read_text(encoding="utf-8")
     for name in ("windows", "filesystem", "git", "docker", "playwright", "microsoft-learn", "memory"):

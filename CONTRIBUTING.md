@@ -27,6 +27,7 @@ pytest -q Tests
 
 ```powershell
 .\Tests\Invoke-PowerShellTests.ps1
+powershell.exe -NoProfile -File .\Tests\Invoke-WindowsPowerShellLauncherTest.ps1
 .\Bootstrap.ps1 -WhatIf -AIAgentRoot C:\AI-Agent-Test
 ```
 

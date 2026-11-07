@@ -12,14 +12,20 @@ Do not publish these files without reviewing paths, user/computer names, logs, a
 
 ## Bootstrap will not start
 
-### “PowerShell 7.2+ required”
+### A `#requires` error appears in Windows PowerShell 5.1
 
-Open `pwsh`, not `powershell.exe`:
+Current releases use a Windows PowerShell 5.1-compatible `Bootstrap.ps1` launcher and keep the PowerShell 7 requirement in `Bootstrap.Core.ps1`. If `Bootstrap.ps1` itself still begins with `#requires -Version 7.2`, update/re-download the repository.
+
+The launcher normally finds or installs PowerShell automatically. To diagnose manually:
 
 ```powershell
-$PSVersionTable
+Get-Content .\Bootstrap.ps1 -First 1
+Get-Command pwsh.exe -ErrorAction SilentlyContinue
 winget install --id Microsoft.PowerShell --exact
+pwsh -NoProfile -File .\Bootstrap.ps1
 ```
+
+When `-SkipInstall` is supplied, PowerShell 7.2+ must already be installed.
 
 ### Execution policy blocks scripts
 

@@ -37,10 +37,10 @@ Overlapping capabilities are intentional. The generated system prompt tells Herm
 ## Requirements
 
 - Windows 11
-- PowerShell 7.2 or later (`pwsh`), not Windows PowerShell 5.1
+- Windows PowerShell 5.1 or PowerShell 7 can launch `Bootstrap.ps1`; the compatibility launcher installs/locates PowerShell 7.2+ and relaunches automatically
+- App Installer/Winget for prerequisite and workstation software installation
 - A standard user session; Winget installers may request elevation
 - Internet access to the relevant package sources
-- App Installer/Winget for automatic workstation software installation
 - Enough free space for Docker Desktop, Node, Python, MCP packages, logs, and optional browser binaries
 
 Do **not** run the entire bootstrapper as SYSTEM. Use an ordinary administrative account and elevate only the explicit Sysmon/scheduled-task helpers when needed.
@@ -48,7 +48,7 @@ Do **not** run the entire bootstrapper as SYSTEM. Use an ordinary administrative
 ## Quick start
 
 1. Clone or download this repository.
-2. Open PowerShell 7.
+2. Open Windows PowerShell 5.1 or PowerShell 7. The launcher will move to PowerShell 7.2+ automatically.
 3. Review [`Docs/SECURITY.md`](Docs/SECURITY.md).
 4. Run:
 
@@ -63,6 +63,8 @@ The interactive workflow lets you select:
 - `D:\AI-Agent`
 - `E:\AI-Agent`
 - a custom non-system path
+
+When started from Windows PowerShell 5.1, `Bootstrap.ps1` searches PATH, standard install folders, and PowerShell registry records for `pwsh`. If no compatible runtime exists, it installs `Microsoft.PowerShell` with Winget and forwards the original parameters to `Bootstrap.Core.ps1`. `-WhatIf` never installs the prerequisite, and `-SkipInstall` requires PowerShell 7.2+ to already exist.
 
 It then shows discovered projects before granting Filesystem MCP access.
 
@@ -267,6 +269,7 @@ Windows PowerShell tests:
 
 ```powershell
 .\Tests\Invoke-PowerShellTests.ps1
+powershell.exe -NoProfile -File .\Tests\Invoke-WindowsPowerShellLauncherTest.ps1
 ```
 
 CI parses every PowerShell file with both tree-sitter and Microsoft's PowerShell parser, exercises config/access generation on Windows, validates catalogs, and tests Hermes merge preservation, backup, dry-run, and idempotency.
