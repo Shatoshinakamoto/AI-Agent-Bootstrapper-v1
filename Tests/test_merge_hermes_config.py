@@ -55,6 +55,44 @@ def test_merge_preserves_unrelated_settings_and_deep_merges_managed_server() -> 
     assert existing["mcp_servers"]["git"]["command"] == "old-git"
 
 
+def test_switching_managed_server_transport_removes_stale_fields() -> None:
+    existing = {
+        "mcp_servers": {
+            "playwright": {
+                "command": "node",
+                "args": ["cli.js", "--isolated"],
+                "env": {"OLD": "value"},
+                "tools": {"include": ["browser_snapshot"]},
+            }
+        }
+    }
+    http_fragment = {
+        "mcp_servers": {
+            "playwright": {
+                "url": "http://127.0.0.1:8931/mcp",
+                "enabled": True,
+                "trust": "untrusted",
+            }
+        }
+    }
+    http_result, changed = merge.merge_config(existing, http_fragment, replace_managed_servers=True)
+    playwright = http_result["mcp_servers"]["playwright"]
+    assert playwright["url"] == "http://127.0.0.1:8931/mcp"
+    assert "command" not in playwright
+    assert "args" not in playwright
+    assert "env" not in playwright
+    assert playwright["tools"] == {"include": ["browser_snapshot"]}
+    assert changed == ["playwright"]
+
+    stdio_fragment = {
+        "mcp_servers": {"playwright": {"command": "node", "args": ["cli.js"]}}
+    }
+    stdio_result, changed = merge.merge_config(http_result, stdio_fragment, replace_managed_servers=True)
+    assert stdio_result["mcp_servers"]["playwright"]["command"] == "node"
+    assert "url" not in stdio_result["mcp_servers"]["playwright"]
+    assert changed == ["playwright"]
+
+
 def test_preserve_existing_managed_server_mode_only_adds_missing() -> None:
     existing = {"mcp_servers": {"git": {"command": "user-git"}}}
     fragment = {

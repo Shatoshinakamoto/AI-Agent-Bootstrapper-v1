@@ -51,6 +51,8 @@ The generated configuration uses an isolated in-memory browser profile, does not
 
 Do not point it at a daily-use browser profile. Add allowed origins only after reviewing redirect and third-party request behavior; origin lists are not complete security boundaries.
 
+The recommended transport is client-managed stdio, which limits the server lifetime to the Hermes session. The optional HTTP failsafe is a persistent current-user process bound only to `127.0.0.1`; it is not exposed to the LAN, but any process running as that Windows user can connect to it. Registration is explicit, uses a limited current-user scheduled task, logs under `Logs\Playwright`, and can be stopped/unregistered with the generated helpers. Never change the bind host to `0.0.0.0`, add a firewall exception, or enable shared browser context without a reviewed multi-client requirement.
+
 ### Microsoft Learn MCP
 
 The official anonymous Microsoft Learn endpoint is remote. Queries and metadata leave the workstation. Its generated entry is untrusted and has no credentials. Do not send proprietary source, logs, or customer data in documentation queries.
@@ -64,7 +66,7 @@ Memory persists to `MCP\Memory\memory.jsonl`. Store only non-sensitive facts. Me
 - npm/PyPI package identities and exact versions are pinned in `Config/mcp-packages.json`.
 - npm top-level and transitive versions/integrity hashes are locked in `Config/mcp-npm-package-lock.json`; installation uses `npm ci --ignore-scripts` in a local managed prefix and disables audit/fund network noise.
 - uv tools use managed tool/bin directories.
-- On-demand `npx`/`uvx` is a fallback only when local installation is skipped or fails; it can fetch code on first server connection.
+- On-demand `npx`/`uvx` is a fallback only when local installation is skipped or fails; it can fetch code on first server connection. The visible interactive setup uses exact `package@version` specs and never `@latest`, but npx cache preparation remains outside the managed transitive lock and therefore requires separate confirmation.
 - Winget IDs are exact but Winget sources and publisher signatures remain external trust dependencies.
 - The optional Hermes installer is a mutable remote PowerShell script. It is never run without both `-InstallHermes` and `-AcceptRemoteScripts`. The downloaded file's SHA-256 is logged, but no immutable hash is pinned.
 

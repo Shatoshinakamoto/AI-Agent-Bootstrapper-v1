@@ -83,6 +83,8 @@ def test_windows_powershell_launcher_and_core_are_split() -> None:
     assert "Microsoft.PowerShell" in launcher
     assert "Bootstrap.Core.ps1" in launcher
     assert "AI_AGENT_BOOTSTRAP_PARAMETERS" in launcher
+    assert "[switch]$OpenInteractiveMcpSetup" in launcher
+    assert "[switch]$OpenInteractiveMcpSetup" in core
 
 
 def test_registry_discovery_guards_optional_values_under_strict_mode() -> None:
@@ -129,6 +131,30 @@ def test_generated_config_code_mentions_all_required_servers_and_safety_flags() 
     assert "--allow-unrestricted-file-access" not in source
     assert "--no-sandbox" not in source
     assert "--isolated" in source
+
+
+def test_interactive_mcp_setup_and_playwright_startup_are_explicit_and_loopback_only() -> None:
+    interactive = (ROOT / "Scripts/Open-InteractiveMcpSetup.ps1").read_text(encoding="utf-8")
+    start = (ROOT / "Scripts/Start-PlaywrightMcpServer.ps1").read_text(encoding="utf-8")
+    register = (ROOT / "Scripts/Register-PlaywrightMcpStartup.ps1").read_text(encoding="utf-8")
+    unregister = (ROOT / "Scripts/Unregister-PlaywrightMcpStartup.ps1").read_text(encoding="utf-8")
+    validation = (ROOT / "Validation/Invoke-Validation.ps1").read_text(encoding="utf-8")
+    merge_script = (ROOT / "Hermes/Merge-HermesConfig.ps1").read_text(encoding="utf-8")
+    assert "Start-Process" in interactive and "-EncodedCommand" in interactive
+    assert "'--package' $spec '--call'" in interactive
+    assert "@latest" not in interactive
+    assert "Hermes normally starts Filesystem, Memory, and Playwright over stdio" in interactive
+    assert "'--host', '127.0.0.1'" in start
+    assert "'--allowed-hosts', '127.0.0.1,localhost'" in start
+    assert "'--isolated'" in start
+    assert "--no-sandbox" not in start
+    assert "New-ScheduledTaskTrigger -AtLogOn" in register
+    assert "-RunLevel Limited" in register
+    assert "playwright-mcp-http.json" in register
+    assert "Unregister-ScheduledTask" in unregister
+    assert "Playwright HTTP binding" in validation
+    assert "LocalAddress -notin @('127.0.0.1', '::1')" in validation
+    assert "[string]$FragmentPath" in merge_script
 
 
 def test_no_unpinned_runtime_package_invocations_in_generated_config() -> None:

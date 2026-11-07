@@ -89,6 +89,14 @@ Discovered sensitive software/config/log/user locations remain visible as `appro
 
 The map is not a universal sandbox. Dedicated Windows, Git, Docker, and Playwright servers retain their own capabilities.
 
+## MCP process lifecycle
+
+The default generated entries use client-managed stdio. Hermes owns each server process and its stdin/stdout JSON-RPC channel, so Filesystem, Memory, Windows, Git, Docker, and Playwright are started on demand rather than at Windows logon. Launching a stdio server independently leaves it without a usable client transport.
+
+`Scripts\Open-InteractiveMcpSetup.ps1` is an explicit operator workflow that opens a separate visible PowerShell window. The managed path remains `npm ci` against the integrity lock; exact-version `npx` preparation is separately warned because it may populate the user cache outside that lock.
+
+Playwright uniquely supports a standalone HTTP transport. The optional task helpers bind the pinned local CLI to `127.0.0.1`, retain logs/state under the workspace, use a limited current-user at-logon task, and generate a separate HTTP fragment. The normal stdio config remains the default. The merge helper removes stale command/args/env fields when an explicitly reviewed URL fragment switches a server to HTTP, and removes a stale URL when switching back to command transport.
+
 ## Data artifacts
 
 | Artifact | Consumer |
@@ -101,6 +109,7 @@ The map is not a universal sandbox. Dedicated Windows, Git, Docker, and Playwrig
 | `mcp-launch-modes.json` | Local package vs on-demand fallback diagnosis |
 | `hermes-mcp.json` | Safe semantic merge input |
 | `hermes-mcp.yaml` | Human review/copy-paste |
+| `playwright-mcp-http.json` / `.yaml` | Optional reviewed switch from Playwright stdio to loopback HTTP transport |
 | `validation-latest.json` | Automation and remediation |
 | `SetupSummary.md` | Operator handoff |
 

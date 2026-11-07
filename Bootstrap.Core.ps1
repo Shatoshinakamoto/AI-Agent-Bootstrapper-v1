@@ -32,6 +32,7 @@ param(
     [switch]$SkipInstall,
     [switch]$InstallWiresharkSilently,
     [switch]$SkipMcpInstall,
+    [switch]$OpenInteractiveMcpSetup,
     [switch]$InstallHermes,
     [switch]$AcceptRemoteScripts,
     [switch]$IncludeHermesDesktop,
@@ -268,6 +269,20 @@ try {
         Write-BootstrapLog -Level WARN -Message "Hermes merge was not requested. Review $($hermesConfig.yamlPath), then run $AIAgentRoot\Hermes\Merge-HermesConfig.ps1."
     }
 
+    $launchInteractiveMcpSetup = [bool]$OpenInteractiveMcpSetup
+    if (-not $launchInteractiveMcpSetup -and -not $NonInteractive) {
+        $launchInteractiveMcpSetup = Read-YesNo -Prompt 'Open a separate PowerShell window for locked npm, exact-version npx, browser, and optional Playwright startup setup?' -Default:$false
+    }
+    if ($launchInteractiveMcpSetup) {
+        $interactiveMcpSetupScript = Join-Path $AIAgentRoot 'Scripts\Open-InteractiveMcpSetup.ps1'
+        try {
+            & $interactiveMcpSetupScript -AIAgentRoot $AIAgentRoot
+            Write-BootstrapLog -Level INFO -Message 'Interactive MCP setup window completed.'
+        } catch {
+            Write-BootstrapLog -Level WARN -Message "Interactive MCP setup did not complete: $($_.Exception.Message)"
+        }
+    }
+
     Write-StageHeader -Name 'Stage 8 of 9 - Validate and produce remediation guidance'
     $configurations = @(Get-ConfigurationLocations -HermesConfigPath $HermesConfigPath)
     $environment['configurations'] = $configurations
@@ -309,8 +324,9 @@ Write-Host '  1. Open Config\SetupSummary.md and review access-map.json and herm
 Write-Host '  2. Launch Docker Desktop and complete its first-run WSL/Hyper-V choices.'
 Write-Host '  3. Review/install Npcap interactively if packet capture was deferred.'
 Write-Host '  4. Dry-run, then run Hermes\Merge-HermesConfig.ps1; restart Hermes or use /reload-mcp.'
-Write-Host '  5. Run Hermes\Test-HermesMCPs.ps1 and begin with the documented read-only tests.'
-Write-Host '  6. Review Config\sysmonconfig.xml before elevated Sysmon installation.'
-Write-Host '  7. Opt into PowerShell transcripts or ProcMon scheduling only after retention/privacy review.'
+Write-Host '  5. Use Scripts\Open-InteractiveMcpSetup.ps1 for visible npm/npx/browser setup when needed.'
+Write-Host '  6. Run Hermes\Test-HermesMCPs.ps1 and begin with the documented read-only tests.'
+Write-Host '  7. Review Config\sysmonconfig.xml before elevated Sysmon installation.'
+Write-Host '  8. Opt into Playwright HTTP, transcripts, or ProcMon scheduling only after security/privacy review.'
 Write-Host "Full instructions: $AIAgentRoot\Docs\MANUAL-STEPS.md" -ForegroundColor Cyan
 exit 0

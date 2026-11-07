@@ -194,6 +194,19 @@ Then merge config and reload MCP. Do not solve a narrow missing path by granting
 
 The server intentionally does not use `--allow-unrestricted-file-access`. Put test fixtures inside an approved workspace/project root and launch Hermes from the intended workspace context. Keep uploads non-sensitive. Avoid persistent profile or secrets-file options.
 
+## Playwright HTTP failsafe does not start
+
+The default stdio entry does not need a startup task; Hermes launches it on demand. For the optional loopback HTTP task, inspect only the managed task/process/logs:
+
+```powershell
+Get-ScheduledTask -TaskName 'AI-Agent Playwright MCP' -ErrorAction SilentlyContinue
+Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 8931 -State Listen -ErrorAction SilentlyContinue
+Get-Content "$AIAgentRoot\MCP\Playwright\playwright-http-state.json" -Raw -ErrorAction SilentlyContinue
+Get-ChildItem "$AIAgentRoot\Logs\Playwright" -Filter 'playwright-mcp-*.stderr.log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1 | Get-Content
+```
+
+A port collision is not a reason to bind to all interfaces. Choose another loopback port, regenerate the HTTP fragment, or return to stdio. Remove the task with `Scripts\Unregister-PlaywrightMcpStartup.ps1` when persistent browser automation is unnecessary.
+
 ## ProcMon not found or the Sysinternals ZIP hash does not match
 
 The community Winget package downloads a Microsoft-hosted ZIP whose contents can change before its manifest hash is refreshed. The bootstrapper never bypasses a hash mismatch; it falls back to Microsoft's signed Store package (`9P7KNL5RWT25`). Sysinternals may then be exposed through Windows app-execution aliases instead of a traditional install directory. Confirm:

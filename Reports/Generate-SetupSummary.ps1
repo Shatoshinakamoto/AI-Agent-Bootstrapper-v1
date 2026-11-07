@@ -132,13 +132,13 @@ $($validationRows -join "`n")
 
 1. **Hermes merge:** inspect ``Config\hermes-mcp.yaml`` and run ``Hermes\Merge-HermesConfig.ps1 -AIAgentRoot '$AIAgentRoot'`` from PowerShell 7. It creates a timestamped backup. Restart Hermes Desktop or use ``/reload-mcp``.
 2. **Capability prompt:** review ``Hermes\system-prompt.txt``. If desired, merge its text manually into Hermes ``agent.system_prompt`` or adapt it to a project ``AGENTS.md``; do not overwrite existing ``SOUL.md``/instructions.
-3. **MCP tests:** run ``Hermes\Test-HermesMCPs.ps1 -AIAgentRoot '$AIAgentRoot'``. Review every server's advertised tools before approving mutating calls.
+3. **MCP setup/tests:** Hermes starts stdio servers on demand. For visible locked npm, exact-version npx fallback, browser, and optional Playwright HTTP setup, run ``Scripts\Open-InteractiveMcpSetup.ps1 -AIAgentRoot '$AIAgentRoot'``. Then run ``Hermes\Test-HermesMCPs.ps1 -AIAgentRoot '$AIAgentRoot'`` and review every advertised tool.
 4. **Docker Desktop:** launch it, accept only terms you approve, choose WSL/Hyper-V settings, and wait for ``docker info`` to succeed. Docker MCP controls the Docker daemon; containers are not security sandboxes.
 5. **Npcap/Wireshark:** use the interactive Wireshark installer if Npcap is absent. Decide whether non-admin packet capture, raw 802.11 traffic, and WinPcap compatibility are appropriate for your policy.
 6. **Sysmon:** review ``Config\sysmonconfig.xml``. Install only from an elevated terminal with ``Scripts\Install-Sysmon.ps1``. Monitor event volume and retention.
 7. **PowerShell transcripts:** review privacy/retention risk, then opt in with ``Scripts\Enable-PowerShellTranscription.ps1``. Commands and output may contain secrets.
 8. **ProcMon:** use on demand with ``Scripts\Start-ProcMon.ps1`` and ``Stop-ProcMon.ps1``. Continuous capture is opt-in and can be large/sensitive.
-9. **Playwright:** keep isolated sessions unless a persistent profile is explicitly needed. Install/verify the selected browser with ``Scripts\Install-PlaywrightBrowser.ps1``.
+9. **Playwright:** keep isolated client-managed stdio as the default. Install/verify the browser with ``Scripts\Install-PlaywrightBrowser.ps1``. Register the loopback-only HTTP task only for a reviewed persistent-client requirement, and unregister it when no longer needed.
 10. **Filesystem scope:** do not add entire drives, ``.ssh``, browser profiles, credential stores, or broad user folders without explicit review.
 
 ## Suggested Hermes smoke tests
@@ -171,7 +171,8 @@ Then ask Hermes to perform read-only tasks first:
 - ``Config\projects.json`` — project and manifest inventory
 - ``Config\access-map.json`` — approved roots and risk decisions
 - ``Config\hermes-mcp.yaml`` — human-reviewable generated MCP config
-- ``Config\hermes-mcp.json`` — machine merge fragment
+- ``Config\hermes-mcp.json`` — default client-managed stdio merge fragment
+- ``Config\playwright-mcp-http.json`` — optional fragment created only when Playwright HTTP startup is registered
 - ``Hermes\system-prompt.txt`` — generated capability and safety prompt
 - ``Logs\Bootstrap`` — setup logs
 - ``Logs\Validation`` — validation reports

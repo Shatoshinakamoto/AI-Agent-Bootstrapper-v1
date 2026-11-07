@@ -31,6 +31,7 @@ param(
     [switch]$SkipInstall,
     [switch]$InstallWiresharkSilently,
     [switch]$SkipMcpInstall,
+    [switch]$OpenInteractiveMcpSetup,
     [switch]$InstallHermes,
     [switch]$AcceptRemoteScripts,
     [switch]$IncludeHermesDesktop,

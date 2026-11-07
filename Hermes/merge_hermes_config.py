@@ -116,6 +116,13 @@ def merge_config(
             candidate = deep_merge(current_servers[name], entry)
         else:
             candidate = copy.deepcopy(entry)
+        # Command/stdio and URL/HTTP are mutually exclusive transports. Preserve
+        # unrelated user keys, but remove stale transport fields when switching.
+        if entry.get("url"):
+            for key in ("command", "args", "env"):
+                candidate.pop(key, None)
+        elif entry.get("command"):
+            candidate.pop("url", None)
         if current_servers.get(name) != candidate:
             changed_servers.append(name)
         current_servers[name] = candidate

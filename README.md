@@ -2,7 +2,7 @@
 
 A production-oriented, rerunnable PowerShell bootstrapper for a Windows 11 Hermes Desktop development, debugging, automation, and security workstation.
 
-The bootstrapper **discovers before it installs**, installs only missing catalog items, rediscovers the real machine state, builds a least-privilege filesystem map, installs pinned MCP runtimes, generates a safe Hermes configuration fragment, and produces PASS/FAIL/WARNING remediation reports. Persistent or high-impact changes—Hermes merge, whole-drive access, Sysmon, continuous ProcMon, transcripts, Docker first run, and browser permissions—remain reviewable opt-ins.
+The bootstrapper **discovers before it installs**, installs only missing catalog items, rediscovers the real machine state, builds a least-privilege filesystem map, installs pinned MCP runtimes, generates a safe Hermes configuration fragment, and produces PASS/FAIL/WARNING remediation reports. Persistent or high-impact changes—Hermes merge, whole-drive access, Sysmon, continuous ProcMon, transcripts, Docker first run, browser permissions, and the optional Playwright HTTP logon task—remain reviewable opt-ins.
 
 ## What it configures
 
@@ -32,7 +32,7 @@ Existing software is detected through PATH, uninstall registry records, and know
 | Microsoft Learn MCP | official remote HTTPS endpoint | Current Microsoft documentation | Untrusted |
 | Memory MCP | pinned local npm package | Persistent non-sensitive debugging knowledge | Untrusted |
 
-Overlapping capabilities are intentional. The generated system prompt tells Hermes to choose the narrowest read-only source first and request approval for writes.
+Overlapping capabilities are intentional. The generated system prompt tells Hermes to choose the narrowest read-only source first and request approval for writes. Windows, Filesystem, Git, Docker, Playwright, and Memory use client-managed stdio by default: Hermes starts them on demand and stops them with the client session. They are not ordinary Windows services and do not need logon startup tasks.
 
 ## Requirements
 
@@ -94,6 +94,25 @@ Noninteractive mode never approves discovered projects or whole drives implicitl
   -SkipProjectScan
 ```
 
+### Interactive MCP setup and optional Playwright HTTP failsafe
+
+After generating the default stdio configuration, an interactive run offers to open a **separate visible PowerShell window**. The same workflow can be requested explicitly:
+
+```powershell
+.\Bootstrap.ps1 -AIAgentRoot D:\AI-Agent -OpenInteractiveMcpSetup
+```
+
+That window shows the exact pinned npm MCP versions and separately offers to:
+
+1. reinstall/verify the integrity-locked managed packages with `npm ci`,
+2. prepare exact-version `npx` fallbacks while leaving npm's download prompt visible,
+3. install/verify the Playwright browser runtime, and
+4. register an optional current-user Playwright HTTP server at Windows logon.
+
+No command uses `@latest`. The `npx` path is an explicit fallback and may populate the user npm cache outside the managed lockfile tree. Filesystem and Memory remain Hermes-managed stdio servers; starting them at logon without a client-owned stdin channel would not make them usable.
+
+The Playwright failsafe is opt-in, pinned, headless, isolated, and bound only to `127.0.0.1:8931`. Registration creates start, stop, unregister, logs, and a separate HTTP Hermes fragment. It does not silently replace the recommended stdio entry. Any process running as the same Windows user can reach a loopback service, so enable it only when persistent HTTP transport is actually needed.
+
 ### Optional Hermes installation and merge
 
 Hermes installation executes the official Nous Research installer downloaded at runtime. It requires two explicit switches. The script records the downloaded SHA-256 but cannot pin a mutable remote installer hash.
@@ -152,6 +171,7 @@ All generated paths derive from `$AIAgentRoot`; the project does not assume that
 | `-SkipInstall` | Discovery/generation only; no Winget installs |
 | `-InstallWiresharkSilently` | Explicitly accepts the Winget package's default Npcap choices |
 | `-SkipMcpInstall` | Generates pinned on-demand `npx`/`uvx` fallback entries |
+| `-OpenInteractiveMcpSetup` | Opens a separate visible PowerShell window for locked npm setup, exact-version npx fallback preparation, browser setup, and optional Playwright HTTP startup registration |
 | `-InstallHermes -AcceptRemoteScripts` | Runs the official remote Hermes installer |
 | `-MergeHermesConfig` | Runs the reviewed backup/semantic merge stage |
 | `-WhatIf` | Prints the root and high-level plan without changing the machine |
@@ -170,6 +190,7 @@ AI-Agent\
 │   ├── hermes-mcp.json
 │   ├── hermes-mcp.yaml
 │   ├── mcp-installation.json
+│   ├── playwright-mcp-http.json  # optional, created only when HTTP startup is registered
 │   ├── project-roots.json
 │   ├── projects.json
 │   ├── SetupSummary.md
@@ -204,7 +225,7 @@ Read the generated `Config\SetupSummary.md`. At minimum:
 
 1. Review and merge Hermes MCP configuration.
 2. Restart Hermes Desktop or run `/reload-mcp`.
-3. Run `Hermes\Test-HermesMCPs.ps1` or `hermes mcp test <name>` for every server.
+3. Run `Hermes\Test-HermesMCPs.ps1` or `hermes mcp test <name>` for every server; use `Scripts\Open-InteractiveMcpSetup.ps1` only when visible npm/npx/browser setup is needed.
 4. Launch Docker Desktop and finish its first-run WSL/Hyper-V choices.
 5. Review Npcap capture choices.
 6. Review `Config\sysmonconfig.xml` before installing Sysmon.
