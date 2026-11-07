@@ -20,7 +20,7 @@ function New-AccessMapEntry {
         reason = $Reason
         risk = $Risk
         approved = $Approved
-        exists = Test-Path -LiteralPath $normalized -PathType Container
+        exists = Test-Path -LiteralPath $normalized -PathType Container -ErrorAction SilentlyContinue
         source = $Source
     }
 }
@@ -62,7 +62,7 @@ function Build-McpAccessMap {
 
     foreach ($folderName in 'MyDocuments', 'UserProfile') {
         $path = if ($folderName -eq 'UserProfile') { Join-Path ([Environment]::GetFolderPath('UserProfile')) 'Downloads' } else { [Environment]::GetFolderPath($folderName) }
-        if ($path -and (Test-Path -LiteralPath $path -PathType Container)) {
+        if ($path -and (Test-Path -LiteralPath $path -PathType Container -ErrorAction SilentlyContinue)) {
             $reason = if ($IncludeUserFolders) { 'Explicitly approved user document/download access.' } else { 'Discovered user folder; denied by default because it may contain personal or sensitive data.' }
             $source = if ($IncludeUserFolders) { 'UserOptIn' } else { 'DiscoveryCandidate' }
             $entry = New-AccessMapEntry -Path $path -Category 'UserData' -Risk High -Reason $reason -Approved ([bool]$IncludeUserFolders) -Source $source
@@ -78,7 +78,7 @@ function Build-McpAccessMap {
         }
         foreach ($property in $softwareItems) {
             $location = $property.Value.installLocation
-            if ($location -and (Test-Path -LiteralPath $location -PathType Container)) {
+            if ($location -and (Test-Path -LiteralPath $location -PathType Container -ErrorAction SilentlyContinue)) {
                 $reason = if ($IncludeDetectedSoftwareRoots) { "Explicit access to detected $($property.Name) install root. NTFS permissions remain authoritative." } else { "Detected install root for $($property.Name); denied by default because MCPs usually do not need to edit installed software." }
                 $entry = New-AccessMapEntry -Path $location -Category 'Software' -Risk Medium -Reason $reason -Approved ([bool]$IncludeDetectedSoftwareRoots) -Source 'SoftwareDiscovery'
                 if ($entry) { $entries.Add($entry) }
@@ -88,7 +88,7 @@ function Build-McpAccessMap {
 
     foreach ($config in @($ConfigurationLocations)) {
         $directory = if ($config.kind -eq 'Directory') { $config.path } else { Split-Path -Parent $config.path }
-        if (-not $directory -or -not (Test-Path -LiteralPath $directory -PathType Container)) { continue }
+        if (-not $directory -or -not (Test-Path -LiteralPath $directory -PathType Container -ErrorAction SilentlyContinue)) { continue }
         $reason = if ($IncludeSensitiveConfigRoots) { "Explicit access to $($config.product) configuration. This location may contain credentials." } else { "Discovered $($config.product) configuration root; denied by default because it may contain credentials." }
         $source = if ($IncludeSensitiveConfigRoots) { 'UserOptIn' } else { 'ConfigurationDiscovery' }
         $entry = New-AccessMapEntry -Path $directory -Category 'Configuration' -Risk High -Reason $reason -Approved ([bool]$IncludeSensitiveConfigRoots) -Source $source
@@ -96,8 +96,8 @@ function Build-McpAccessMap {
     }
 
     foreach ($log in @($ExistingLogLocations)) {
-        $directory = if (Test-Path -LiteralPath $log.path -PathType Container) { $log.path } else { Split-Path -Parent $log.path }
-        if (-not $directory -or -not (Test-Path -LiteralPath $directory -PathType Container)) { continue }
+        $directory = if (Test-Path -LiteralPath $log.path -PathType Container -ErrorAction SilentlyContinue) { $log.path } else { Split-Path -Parent $log.path }
+        if (-not $directory -or -not (Test-Path -LiteralPath $directory -PathType Container -ErrorAction SilentlyContinue)) { continue }
         $reason = if ($IncludeExistingLogRoots) { "Explicit access to existing $($log.product) logs; logs can contain sensitive values." } else { "Discovered existing $($log.product) log root; denied by default because logs can contain sensitive values." }
         $source = if ($IncludeExistingLogRoots) { 'UserOptIn' } else { 'LogDiscovery' }
         $entry = New-AccessMapEntry -Path $directory -Category 'ExistingLog' -Risk High -Reason $reason -Approved ([bool]$IncludeExistingLogRoots) -Source $source

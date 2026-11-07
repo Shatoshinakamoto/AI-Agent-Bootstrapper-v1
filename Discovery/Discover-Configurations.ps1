@@ -14,11 +14,11 @@ function Add-ConfigurationCandidate {
 
     if (-not $Path) { return }
     try { $normalized = Expand-NormalizedPath -Path $Path } catch { return }
-    if (-not (Test-Path -LiteralPath $normalized)) { return }
+    if (-not (Test-Path -LiteralPath $normalized -ErrorAction SilentlyContinue)) { return }
     $List.Add([pscustomobject]@{
         product = $Product
         path = $normalized
-        kind = if (Test-Path -LiteralPath $normalized -PathType Container) { 'Directory' } else { 'File' }
+        kind = if (Test-Path -LiteralPath $normalized -PathType Container -ErrorAction SilentlyContinue) { 'Directory' } else { 'File' }
         risk = $Risk
         notes = $Notes
     })

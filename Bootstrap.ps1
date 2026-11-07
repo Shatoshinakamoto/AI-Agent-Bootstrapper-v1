@@ -109,7 +109,7 @@ function Get-CommonProjectScanRoots {
         (Join-Path $home 'source'), (Join-Path $home 'src'), (Join-Path $home 'repos'),
         (Join-Path $home 'Projects'), (Join-Path $home 'Documents\GitHub'), $documents
     ) + @(Get-DefaultProjectScanRoots)
-    return @($candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) } | Select-Object -Unique)
+    return @($candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container -ErrorAction SilentlyContinue) } | Select-Object -Unique)
 }
 
 function Get-ApprovedProjectRoots {
@@ -120,7 +120,7 @@ function Get-ApprovedProjectRoots {
         [switch]$NonInteractiveMode
     )
     if ($ExplicitRoots.Count) {
-        return @($ExplicitRoots | ForEach-Object { Expand-NormalizedPath $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Container } | Select-Object -Unique)
+        return @($ExplicitRoots | ForEach-Object { Expand-NormalizedPath $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Container -ErrorAction SilentlyContinue } | Select-Object -Unique)
     }
     if ($NonInteractiveMode -or $Projects.Count -eq 0) { return @() }
 

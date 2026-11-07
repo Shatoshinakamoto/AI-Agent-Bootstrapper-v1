@@ -78,7 +78,7 @@ function Get-ExecutableFileVersion {
     [CmdletBinding()]
     param([string]$Path)
 
-    if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Leaf -ErrorAction SilentlyContinue)) { return $null }
     try {
         $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($Path).ProductVersion
         if (-not $version) { $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($Path).FileVersion }
@@ -152,12 +152,12 @@ function Find-KnownExecutable {
     param([Parameter(Mandatory)][string]$SoftwareKey)
 
     foreach ($candidate in Get-KnownExecutableCandidates -SoftwareKey $SoftwareKey) {
-        if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
+        if (Test-Path -LiteralPath $candidate -PathType Leaf -ErrorAction SilentlyContinue) { return $candidate }
     }
     if ($IsWindows -and $env:LOCALAPPDATA -and $SoftwareKey -in @('Python', 'Sysinternals')) {
         $pattern = if ($SoftwareKey -eq 'Python') { 'python.exe' } else { 'Procmon64.exe' }
         $wingetRoot = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages'
-        if (Test-Path -LiteralPath $wingetRoot -PathType Container) {
+        if (Test-Path -LiteralPath $wingetRoot -PathType Container -ErrorAction SilentlyContinue) {
             $found = Get-ChildItem -LiteralPath $wingetRoot -Filter $pattern -File -Recurse -Depth 5 -ErrorAction SilentlyContinue | Select-Object -First 1
             if ($found) { return $found.FullName }
         }
@@ -210,7 +210,7 @@ function Get-SoftwareEnvironment {
         }
         $record = Find-ApplicationRecord -CatalogEntry $entry -RegistryRecords $registry
         $commandPath = if ($command) { $command.Path } else { $null }
-        $installLocation = if ($record -and $record.InstallLocation -and (Test-Path -LiteralPath $record.InstallLocation)) {
+        $installLocation = if ($record -and $record.InstallLocation -and (Test-Path -LiteralPath $record.InstallLocation -ErrorAction SilentlyContinue)) {
             $record.InstallLocation
         } elseif ($commandPath) {
             Get-InstallRootFromCommand -Path $commandPath -SoftwareKey $entry.key

@@ -11,7 +11,7 @@ function Get-ExistingLogLocations {
         param([string]$Product, [string]$Path, [string]$Risk = 'Medium', [string]$Notes = '')
         if (-not $Path) { return }
         try { $normalized = Expand-NormalizedPath -Path $Path } catch { return }
-        if (Test-Path -LiteralPath $normalized) {
+        if (Test-Path -LiteralPath $normalized -ErrorAction SilentlyContinue) {
             $candidates.Add([pscustomobject]@{ product = $Product; path = $normalized; risk = $Risk; notes = $Notes })
         }
     }

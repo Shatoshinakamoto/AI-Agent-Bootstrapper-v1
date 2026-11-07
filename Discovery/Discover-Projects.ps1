@@ -11,7 +11,7 @@ function Get-DefaultProjectScanRoots {
     $home = [Environment]::GetFolderPath('UserProfile')
     foreach ($name in $names) {
         $candidate = Join-Path $home $name
-        if (Test-Path -LiteralPath $candidate -PathType Container) { $results.Add((Expand-NormalizedPath $candidate)) }
+        if (Test-Path -LiteralPath $candidate -PathType Container -ErrorAction SilentlyContinue) { $results.Add((Expand-NormalizedPath $candidate)) }
     }
 
     if ($IsWindows) {
@@ -19,7 +19,7 @@ function Get-DefaultProjectScanRoots {
             if (-not $drive.Root -or $drive.Root.StartsWith('\\')) { continue }
             foreach ($name in $names) {
                 $candidate = Join-Path $drive.Root $name
-                if (Test-Path -LiteralPath $candidate -PathType Container) { $results.Add((Expand-NormalizedPath $candidate)) }
+                if (Test-Path -LiteralPath $candidate -PathType Container -ErrorAction SilentlyContinue) { $results.Add((Expand-NormalizedPath $candidate)) }
             }
         }
     }
@@ -30,7 +30,7 @@ function Test-ProjectDirectory {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path)
 
-    if (Test-Path -LiteralPath (Join-Path $Path '.git')) { return $true }
+    if (Test-Path -LiteralPath (Join-Path $Path '.git') -ErrorAction SilentlyContinue) { return $true }
     $markers = @(
         'package.json', 'pyproject.toml', 'requirements.txt', 'Cargo.toml',
         'go.mod', 'Dockerfile', 'compose.yaml', 'compose.yml',
@@ -57,7 +57,7 @@ function Find-ProjectRoots {
 
     foreach ($rootInput in @($ScanRoot | Where-Object { $_ })) {
         try { $root = Expand-NormalizedPath $rootInput } catch { continue }
-        if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
+        if (-not (Test-Path -LiteralPath $root -PathType Container -ErrorAction SilentlyContinue)) { continue }
 
         $queue = [System.Collections.Generic.Queue[object]]::new()
         $queue.Enqueue([pscustomobject]@{ Path = $root; Depth = 0 })
@@ -67,7 +67,7 @@ function Find-ProjectRoots {
             $isProject = Test-ProjectDirectory -Path $current.Path
             if ($isProject) {
                 $found.Add($current.Path)
-                if (Test-Path -LiteralPath (Join-Path $current.Path '.git')) { continue }
+                if (Test-Path -LiteralPath (Join-Path $current.Path '.git') -ErrorAction SilentlyContinue) { continue }
             }
             if ($current.Depth -ge $MaxDepth) { continue }
 
@@ -92,7 +92,7 @@ function Resolve-ProjectRoots {
     $roots = [System.Collections.Generic.List[string]]::new()
     foreach ($path in @($ExplicitRoot | Where-Object { $_ })) {
         try { $normalized = Expand-NormalizedPath $path } catch { continue }
-        if (Test-Path -LiteralPath $normalized -PathType Container) { $roots.Add($normalized) }
+        if (Test-Path -LiteralPath $normalized -PathType Container -ErrorAction SilentlyContinue) { $roots.Add($normalized) }
     }
     if ($Scan) {
         $scanRoots = @(Get-DefaultProjectScanRoots)
@@ -175,7 +175,7 @@ function Get-ProjectInventory {
     $explicitSet = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($inputPath in @($ProjectRoot | Where-Object { $_ })) {
         $normalized = Expand-NormalizedPath $inputPath
-        if (-not (Test-Path -LiteralPath $normalized -PathType Container)) {
+        if (-not (Test-Path -LiteralPath $normalized -PathType Container -ErrorAction SilentlyContinue)) {
             Write-BootstrapLog -Level WARN -Message "Explicit project root does not exist and was skipped: $normalized"
             continue
         }
@@ -187,7 +187,7 @@ function Get-ProjectInventory {
     $inventory = foreach ($path in @($roots | Sort-Object -Unique)) {
         $manifests = @(Get-ProjectManifestInventory -ProjectPath $path -MaxDepth ([Math]::Min($MaxDepth, 3)))
         $gitMarker = Join-Path $path '.git'
-        $isGit = Test-Path -LiteralPath $gitMarker
+        $isGit = Test-Path -LiteralPath $gitMarker -ErrorAction SilentlyContinue
         $branch = $null
         if ($isGit) {
             $git = Get-FirstCommand -Name @('git.exe', 'git')
