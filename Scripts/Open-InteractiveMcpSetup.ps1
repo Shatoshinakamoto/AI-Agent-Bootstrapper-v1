@@ -66,8 +66,8 @@ Write-Host "`nAI-Agent interactive MCP setup" -ForegroundColor Cyan
 Write-Host "Workspace: $root"
 Write-Host 'Pinned npm MCP packages:' -ForegroundColor Cyan
 foreach ($item in $npmPackages) { Write-Host "  - $($item.name): $($item.package)@$($item.version)" }
-Write-Host "`nHermes normally starts Filesystem, Memory, and Playwright over stdio only when needed." -ForegroundColor Yellow
-Write-Host 'Do not register stdio servers at Windows startup; without a client-owned stdin channel they cannot serve Hermes.' -ForegroundColor Yellow
+Write-Host "`nHermes owns Windows, Filesystem, Git, Docker, Playwright, and Memory as stdio subprocesses." -ForegroundColor Yellow
+Write-Host 'Lazy mode defers startup when its schema cache is ready; Hermes still owns each process and stdin/stdout channel, so do not register these MCPs at Windows startup.' -ForegroundColor Yellow
 
 if (Read-SetupChoice -Prompt 'Reinstall/verify the integrity-locked managed npm MCP packages with npm ci?' -Default $false) {
     $npm = Get-Command -Name @('npm.cmd', 'npm') -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -111,25 +111,7 @@ if (Read-SetupChoice -Prompt 'Install or verify the Playwright browser runtime i
     if (-not $?) { throw 'Playwright browser setup failed.' }
 }
 
-if (Read-SetupChoice -Prompt 'Register the optional Playwright loopback HTTP failsafe at Windows logon?' -Default $false) {
-    Write-Warning 'This creates a persistent browser-automation endpoint on 127.0.0.1:8931. Any process running as this Windows user can connect to it.'
-    $startNow = Read-SetupChoice -Prompt 'Start the Playwright HTTP server now?' -Default $true
-    & (Join-Path $root 'Scripts\Register-PlaywrightMcpStartup.ps1') -AIAgentRoot $root -Port 8931 -Browser msedge -Headless -StartNow:$startNow -Confirm:$false
-    if (-not $?) { throw 'Playwright startup registration failed.' }
-
-    $httpFragment = Join-Path $root 'Config\playwright-mcp-http.json'
-    if (Read-SetupChoice -Prompt 'Dry-run switching Hermes Playwright from stdio to the loopback HTTP endpoint?' -Default $false) {
-        $mergeScript = Join-Path $root 'Hermes\Merge-HermesConfig.ps1'
-        & $mergeScript -AIAgentRoot $root -FragmentPath $httpFragment -DryRun -Confirm:$false
-        if (-not $?) { throw 'Hermes HTTP transport dry-run failed.' }
-        if (Read-SetupChoice -Prompt 'Apply the reviewed HTTP transport change to Hermes now?' -Default $false) {
-            & $mergeScript -AIAgentRoot $root -FragmentPath $httpFragment -Confirm:$false
-            if (-not $?) { throw 'Hermes HTTP transport merge failed.' }
-        }
-    }
-}
-
 Write-Host "`nInteractive MCP setup finished." -ForegroundColor Green
-Write-Host "Hermes remains responsible for starting all stdio MCP servers on demand."
+Write-Host 'Hermes remains responsible for starting and stopping all configured stdio MCP servers on demand.'
 Read-Host 'Press Enter to close this window'
 exit 0

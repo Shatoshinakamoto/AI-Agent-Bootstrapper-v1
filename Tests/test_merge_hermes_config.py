@@ -58,39 +58,39 @@ def test_merge_preserves_unrelated_settings_and_deep_merges_managed_server() -> 
 def test_switching_managed_server_transport_removes_stale_fields() -> None:
     existing = {
         "mcp_servers": {
-            "playwright": {
-                "command": "node",
-                "args": ["cli.js", "--isolated"],
+            "example": {
+                "command": "example-mcp",
+                "args": ["--stdio"],
                 "env": {"OLD": "value"},
-                "tools": {"include": ["browser_snapshot"]},
+                "tools": {"include": ["example_read"]},
             }
         }
     }
-    http_fragment = {
+    url_fragment = {
         "mcp_servers": {
-            "playwright": {
-                "url": "http://127.0.0.1:8931/mcp",
+            "example": {
+                "url": "https://example.invalid/mcp",
                 "enabled": True,
                 "trust": "untrusted",
             }
         }
     }
-    http_result, changed = merge.merge_config(existing, http_fragment, replace_managed_servers=True)
-    playwright = http_result["mcp_servers"]["playwright"]
-    assert playwright["url"] == "http://127.0.0.1:8931/mcp"
-    assert "command" not in playwright
-    assert "args" not in playwright
-    assert "env" not in playwright
-    assert playwright["tools"] == {"include": ["browser_snapshot"]}
-    assert changed == ["playwright"]
+    url_result, changed = merge.merge_config(existing, url_fragment, replace_managed_servers=True)
+    example = url_result["mcp_servers"]["example"]
+    assert example["url"] == "https://example.invalid/mcp"
+    assert "command" not in example
+    assert "args" not in example
+    assert "env" not in example
+    assert example["tools"] == {"include": ["example_read"]}
+    assert changed == ["example"]
 
     stdio_fragment = {
-        "mcp_servers": {"playwright": {"command": "node", "args": ["cli.js"]}}
+        "mcp_servers": {"example": {"command": "example-mcp", "args": ["--stdio"]}}
     }
-    stdio_result, changed = merge.merge_config(http_result, stdio_fragment, replace_managed_servers=True)
-    assert stdio_result["mcp_servers"]["playwright"]["command"] == "node"
-    assert "url" not in stdio_result["mcp_servers"]["playwright"]
-    assert changed == ["playwright"]
+    stdio_result, changed = merge.merge_config(url_result, stdio_fragment, replace_managed_servers=True)
+    assert stdio_result["mcp_servers"]["example"]["command"] == "example-mcp"
+    assert "url" not in stdio_result["mcp_servers"]["example"]
+    assert changed == ["example"]
 
 
 def test_preserve_existing_managed_server_mode_only_adds_missing() -> None:

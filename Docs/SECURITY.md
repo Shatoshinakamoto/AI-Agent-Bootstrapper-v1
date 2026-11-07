@@ -51,7 +51,7 @@ The generated configuration uses an isolated in-memory browser profile, does not
 
 Do not point it at a daily-use browser profile. Add allowed origins only after reviewing redirect and third-party request behavior; origin lists are not complete security boundaries.
 
-The recommended transport is client-managed stdio, which limits the server lifetime to the Hermes session. The optional HTTP failsafe is a persistent current-user process bound only to `127.0.0.1`; it is not exposed to the LAN, but any process running as that Windows user can connect to it. Registration is explicit, uses a limited current-user scheduled task, logs under `Logs\Playwright`, and can be stopped/unregistered with the generated helpers. Never change the bind host to `0.0.0.0`, add a firewall exception, or enable shared browser context without a reviewed multi-client requirement.
+The generated transport is Hermes-managed stdio with `lazy: true`, which limits the server lifetime to the Hermes session. Hermes must own the Playwright process and its stdin/stdout channel; do not register a separate logon process or expose browser automation through a persistent network listener. Never disable the browser sandbox, grant unrestricted file access, or enable shared browser context without a reviewed requirement.
 
 ### Microsoft Learn MCP
 

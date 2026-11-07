@@ -107,10 +107,38 @@ try {
     Assert-True (-not ($candidateMap.filesystemRoots -contains $externalConfigDirectory)) 'Denied configuration root is not passed to Filesystem MCP'
     Assert-True (-not ($candidateMap.filesystemRoots -contains $externalLogDirectory)) 'Denied log root is not passed to Filesystem MCP'
 
-    $generated = New-HermesMcpConfig -AIAgentRoot $agent -PackageCatalogPath (Join-Path $root 'Config\mcp-packages.json') -AccessMap $access -Environment $environment -ProjectRoots @($project)
+    # Create representative managed entrypoints so YAML coverage exercises the same
+    # provider-derived absolute paths used by an installed Windows workstation.
+    $mcpCatalogPath = Join-Path $root 'Config\mcp-packages.json'
+    $mcpCatalog = Read-JsonFile -Path $mcpCatalogPath
+    $executableExtension = if ($IsWindows) { '.exe' } else { '' }
+    $nodeCommandPath = Join-Path $agent "Runtime\node$executableExtension"
+    $null = New-Item -ItemType Directory -Path (Split-Path $nodeCommandPath -Parent) -Force
+    $null = New-Item -ItemType File -Path $nodeCommandPath -Force
+    $environment.software.Node.commandPath = $nodeCommandPath
+    foreach ($name in 'windows', 'git', 'docker') {
+        $executablePath = Join-Path $agent "MCP\bin\$($mcpCatalog.packages.$name.executable)$executableExtension"
+        $null = New-Item -ItemType Directory -Path (Split-Path $executablePath -Parent) -Force
+        $null = New-Item -ItemType File -Path $executablePath -Force
+    }
+    foreach ($name in 'filesystem', 'playwright', 'memory') {
+        $entrypoint = $mcpCatalog.packages.$name.entrypoint -replace '/', [IO.Path]::DirectorySeparatorChar
+        $entrypointPath = Join-Path (Join-Path $agent 'MCP\Packages\npm\node_modules') $entrypoint
+        $null = New-Item -ItemType Directory -Path (Split-Path $entrypointPath -Parent) -Force
+        $null = New-Item -ItemType File -Path $entrypointPath -Force
+    }
+
+    $generated = New-HermesMcpConfig -AIAgentRoot $agent -PackageCatalogPath $mcpCatalogPath -AccessMap $access -Environment $environment -ProjectRoots @($project)
     Assert-True (Test-Path -LiteralPath $generated.jsonPath) 'Hermes JSON merge fragment is generated'
     Assert-True (Test-Path -LiteralPath $generated.yamlPath) 'Hermes review YAML is generated'
     $config = Read-JsonFile -Path $generated.jsonPath
+    $launchModes = Read-JsonFile -Path (Join-Path $agent 'Config\mcp-launch-modes.json')
+    foreach ($name in 'windows', 'git', 'docker') {
+        Assert-True ($launchModes.$name -eq 'local-uv-tool') "$name test launch uses a managed local executable path"
+    }
+    foreach ($name in 'filesystem', 'playwright', 'memory') {
+        Assert-True ($launchModes.$name -eq 'local-npm') "$name test launch uses a managed local npm entrypoint path"
+    }
     $serverNames = @($config.mcp_servers.PSObject.Properties.Name)
     foreach ($name in 'windows', 'filesystem', 'git', 'docker', 'playwright', 'microsoft-learn', 'memory') {
         Assert-True ($serverNames -contains $name) "Generated config includes $name MCP"
@@ -120,6 +148,59 @@ try {
     Assert-True ($config.mcp_servers.filesystem.args -contains $project) 'Filesystem MCP receives approved project root'
     Assert-True ($config.mcp_servers.playwright.args -contains '--isolated') 'Playwright uses isolated browser context'
     Assert-True (-not ($config.mcp_servers.playwright.args -contains '--allow-unrestricted-file-access')) 'Playwright unrestricted file access is disabled'
+
+    $yamlText = Get-Content -LiteralPath $generated.yamlPath -Raw
+    Assert-True ($yamlText -notmatch '(?m)^\s+Length\s*:') 'Hermes YAML never serializes a path string as a Length mapping'
+    $yamlLaunches = @{}
+    $insideMcpServers = $false
+    $currentServer = $null
+    $currentProperty = $null
+    foreach ($line in ($yamlText -split "`r?`n")) {
+        if ($line -eq 'mcp_servers:') {
+            $insideMcpServers = $true
+            continue
+        }
+        if (-not $insideMcpServers) { continue }
+        if ($line -match '^  ([A-Za-z0-9_-]+):$') {
+            $currentServer = $Matches[1]
+            $currentProperty = $null
+            $yamlLaunches[$currentServer] = [ordered]@{ command = $null; args = @() }
+            continue
+        }
+        if (-not $currentServer) { continue }
+        if ($line -match '^    command: (.+)$') {
+            $scalar = $Matches[1].Trim()
+            if ($scalar.Length -ge 2 -and $scalar[0] -eq "'" -and $scalar[$scalar.Length - 1] -eq "'") {
+                $scalar = $scalar.Substring(1, $scalar.Length - 2) -replace "''", "'"
+            }
+            $yamlLaunches[$currentServer].command = $scalar
+            $currentProperty = 'command'
+            continue
+        }
+        if ($line -eq '    args:') {
+            $currentProperty = 'args'
+            continue
+        }
+        if ($currentProperty -eq 'args' -and $line -match '^      - (.+)$') {
+            $scalar = $Matches[1].Trim()
+            if ($scalar.Length -ge 2 -and $scalar[0] -eq "'" -and $scalar[$scalar.Length - 1] -eq "'") {
+                $scalar = $scalar.Substring(1, $scalar.Length - 2) -replace "''", "'"
+            }
+            $yamlLaunches[$currentServer].args += $scalar
+            continue
+        }
+        if ($line -match '^    [A-Za-z0-9_-]+:') { $currentProperty = $null }
+    }
+    foreach ($name in 'windows', 'filesystem', 'git', 'docker', 'playwright', 'memory') {
+        $jsonServer = $config.mcp_servers.$name
+        Assert-True ($yamlLaunches.ContainsKey($name)) "Hermes YAML includes the $name stdio MCP"
+        Assert-True ($yamlLaunches[$name].command -ceq [string]$jsonServer.command) "Hermes YAML preserves the exact $name command from JSON"
+        $jsonArgs = ConvertTo-Json -InputObject @($jsonServer.args) -Compress
+        $yamlArgs = ConvertTo-Json -InputObject @($yamlLaunches[$name].args) -Compress
+        Assert-True ($yamlArgs -ceq $jsonArgs) "Hermes YAML preserves the ordered $name arguments from JSON"
+        Assert-True ($jsonServer.lazy -eq $true) "$name stdio MCP is lazy and Hermes-managed"
+    }
+    Assert-True ($null -eq $config.mcp_servers.'microsoft-learn'.PSObject.Properties['lazy']) 'Remote Microsoft Learn MCP is not given a stdio lazy flag'
 
     $sysmon = New-SysmonConfiguration -AIAgentRoot $agent -RepositoryRoot $root
     $sysmonText = Get-Content -LiteralPath $sysmon -Raw

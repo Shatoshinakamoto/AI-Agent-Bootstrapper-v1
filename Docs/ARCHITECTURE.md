@@ -91,11 +91,9 @@ The map is not a universal sandbox. Dedicated Windows, Git, Docker, and Playwrig
 
 ## MCP process lifecycle
 
-The default generated entries use client-managed stdio. Hermes owns each server process and its stdin/stdout JSON-RPC channel, so Filesystem, Memory, Windows, Git, Docker, and Playwright are started on demand rather than at Windows logon. Launching a stdio server independently leaves it without a usable client transport.
+The generated local entries use Hermes-managed stdio with `lazy: true`. Hermes executes each server's pinned `command` and exact `args`, owns its stdin/stdout JSON-RPC channel, and supervises Filesystem, Memory, Windows, Git, Docker, and Playwright on demand. Per the [Hermes MCP configuration reference](https://hermes-agent.nousresearch.com/docs/reference/mcp-config-reference), lazy mode uses the on-disk schema cache and falls back to a normal eager connection when that cache is missing or stale. Launching any of these servers independently or at Windows logon leaves it without the Hermes-owned transport and creates a redundant process.
 
-`Scripts\Open-InteractiveMcpSetup.ps1` is an explicit operator workflow that opens a separate visible PowerShell window. The managed path remains `npm ci` against the integrity lock; exact-version `npx` preparation is separately warned because it may populate the user cache outside that lock.
-
-Playwright uniquely supports a standalone HTTP transport. The optional task helpers bind the pinned local CLI to `127.0.0.1`, retain logs/state under the workspace, use a limited current-user at-logon task, and generate a separate HTTP fragment. The normal stdio config remains the default. The merge helper removes stale command/args/env fields when an explicitly reviewed URL fragment switches a server to HTTP, and removes a stale URL when switching back to command transport.
+`Scripts\Open-InteractiveMcpSetup.ps1` is an explicit operator workflow that opens a separate visible PowerShell window. The managed path remains `npm ci` against the integrity lock; exact-version `npx` preparation is separately warned because it may populate the user cache outside that lock. Playwright browser installation is visible and explicit, but process startup remains Hermes-owned.
 
 ## Data artifacts
 
@@ -108,8 +106,7 @@ Playwright uniquely supports a standalone HTTP transport. The optional task help
 | `mcp-installation.json` | Validation and fallback diagnosis |
 | `mcp-launch-modes.json` | Local package vs on-demand fallback diagnosis |
 | `hermes-mcp.json` | Safe semantic merge input |
-| `hermes-mcp.yaml` | Human review/copy-paste |
-| `playwright-mcp-http.json` / `.yaml` | Optional reviewed switch from Playwright stdio to loopback HTTP transport |
+| `hermes-mcp.yaml` | Human review/copy-paste equivalent of the JSON fragment |
 | `validation-latest.json` | Automation and remediation |
 | `SetupSummary.md` | Operator handoff |
 

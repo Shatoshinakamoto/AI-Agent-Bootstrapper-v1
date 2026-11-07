@@ -271,7 +271,7 @@ try {
 
     $launchInteractiveMcpSetup = [bool]$OpenInteractiveMcpSetup
     if (-not $launchInteractiveMcpSetup -and -not $NonInteractive) {
-        $launchInteractiveMcpSetup = Read-YesNo -Prompt 'Open a separate PowerShell window for locked npm, exact-version npx, browser, and optional Playwright startup setup?' -Default:$false
+        $launchInteractiveMcpSetup = Read-YesNo -Prompt 'Open a separate PowerShell window for locked npm, exact-version npx fallback, and Playwright browser setup?' -Default:$false
     }
     if ($launchInteractiveMcpSetup) {
         $interactiveMcpSetupScript = Join-Path $AIAgentRoot 'Scripts\Open-InteractiveMcpSetup.ps1'
@@ -327,6 +327,6 @@ Write-Host '  4. Dry-run, then run Hermes\Merge-HermesConfig.ps1; restart Hermes
 Write-Host '  5. Use Scripts\Open-InteractiveMcpSetup.ps1 for visible npm/npx/browser setup when needed.'
 Write-Host '  6. Run Hermes\Test-HermesMCPs.ps1 and begin with the documented read-only tests.'
 Write-Host '  7. Review Config\sysmonconfig.xml before elevated Sysmon installation.'
-Write-Host '  8. Opt into Playwright HTTP, transcripts, or ProcMon scheduling only after security/privacy review.'
+Write-Host '  8. Opt into transcripts or ProcMon scheduling only after security/privacy review.'
 Write-Host "Full instructions: $AIAgentRoot\Docs\MANUAL-STEPS.md" -ForegroundColor Cyan
 exit 0

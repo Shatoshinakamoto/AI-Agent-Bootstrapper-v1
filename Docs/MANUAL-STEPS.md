@@ -91,7 +91,7 @@ The bootstrapper does not overwrite an existing Hermes identity/system prompt. R
 
 ## 5. Complete optional interactive MCP setup and test each server
 
-Hermes starts the default stdio MCP servers on demand. Filesystem, Memory, Windows, Git, Docker, and the default Playwright entry should **not** be registered as independent startup processes because their stdin/stdout channel belongs to the MCP client.
+Hermes starts the generated lazy stdio MCP servers on demand. Filesystem, Memory, Windows, Git, Docker, and Playwright should **not** be registered as independent startup processes because Hermes owns their stdin/stdout channels.
 
 To review exact versions and perform visible package/browser setup in a separate PowerShell window:
 
@@ -104,7 +104,7 @@ The window keeps two package paths separate:
 - `npm ci` verifies/reinstalls the managed integrity-locked package tree.
 - exact-version `npx` fallback preparation may prompt before populating the user npm cache; it never uses `@latest`.
 
-Then test the client-managed servers:
+Then test the Hermes-managed servers:
 
 ```powershell
 & "$AIAgentRoot\Hermes\Test-HermesMCPs.ps1" -AIAgentRoot $AIAgentRoot
@@ -218,39 +218,15 @@ The config uses Microsoft Edge, isolated sessions, URL token redaction, and no r
 
 Do not grant geolocation, clipboard, camera, microphone, notifications, persistent profiles, secrets files, or unrestricted file access unless a specific reviewed workflow requires them.
 
-Hermes normally launches Playwright over stdio. If a client specifically requires a persistent HTTP endpoint, review and opt into the loopback-only failsafe:
+Hermes launches the pinned Playwright command lazily over stdio and owns its process lifetime. The same is true for Windows, Filesystem, Git, Docker, and Memory. Do not create Windows startup tasks for these servers: a separately started stdio process has no Hermes-owned stdin/stdout channel and is redundant.
+
+If an earlier preview registered a task named `AI-Agent Playwright MCP`, remove that legacy task after stopping any verified process it launched:
 
 ```powershell
-# Foreground test; stop with Ctrl+C from this window
-& "$AIAgentRoot\Scripts\Start-PlaywrightMcpServer.ps1" -AIAgentRoot $AIAgentRoot -Port 8931
-
-# Or register a limited current-user task at Windows logon
-& "$AIAgentRoot\Scripts\Register-PlaywrightMcpStartup.ps1" `
-  -AIAgentRoot $AIAgentRoot `
-  -Port 8931 `
-  -Headless `
-  -StartNow
+Unregister-ScheduledTask -TaskName 'AI-Agent Playwright MCP' -Confirm:$false
 ```
 
-Registration writes `Config\playwright-mcp-http.json` and `.yaml`; it does not silently alter Hermes. Dry-run the transport switch, then apply it only after review:
-
-```powershell
-& "$AIAgentRoot\Hermes\Merge-HermesConfig.ps1" `
-  -AIAgentRoot $AIAgentRoot `
-  -FragmentPath "$AIAgentRoot\Config\playwright-mcp-http.json" `
-  -DryRun
-
-# Repeat without -DryRun to apply, then restart Hermes or run /reload-mcp.
-```
-
-The endpoint is `http://127.0.0.1:8931/mcp`; it is never bound to all interfaces. Any process running as the same user can still reach it. Stop or fully remove the failsafe with:
-
-```powershell
-& "$AIAgentRoot\Scripts\Stop-PlaywrightMcpServer.ps1" -AIAgentRoot $AIAgentRoot
-& "$AIAgentRoot\Scripts\Unregister-PlaywrightMcpStartup.ps1" -AIAgentRoot $AIAgentRoot
-```
-
-When unregistering, merge the normal `Config\hermes-mcp.json` fragment to restore client-managed stdio before expecting Hermes to start Playwright itself.
+Then merge the normal `Config\hermes-mcp.json` fragment and restart Hermes or run `/reload-mcp`.
 
 ## 11. Collect Docker diagnostics when needed
 

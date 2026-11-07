@@ -161,32 +161,9 @@ function Invoke-AIAgentValidation {
         if ($npcap) { $results.Add((New-ValidationResult PASS Software 'Npcap' 'Npcap driver directory detected.')) }
         else { $results.Add((New-ValidationResult WARNING Software 'Npcap' 'Npcap was not detected.' 'Use the Wireshark installer to select Npcap options appropriate for your security policy.')) }
 
-        $playwrightTask = Get-ScheduledTask -TaskName 'AI-Agent Playwright MCP' -ErrorAction SilentlyContinue
-        if ($playwrightTask) {
-            $playwrightStatePath = Join-Path $AIAgentRoot 'MCP\Playwright\playwright-http-state.json'
-            $playwrightState = if (Test-Path -LiteralPath $playwrightStatePath -PathType Leaf) {
-                try { Get-Content -LiteralPath $playwrightStatePath -Raw | ConvertFrom-Json } catch { $null }
-            } else { $null }
-            $playwrightPort = 8931
-            $endpointProperty = if ($playwrightState) { $playwrightState.PSObject.Properties['endpoint'] } else { $null }
-            if ($endpointProperty -and $endpointProperty.Value) {
-                try { $playwrightPort = ([uri]$endpointProperty.Value).Port } catch { }
-            } elseif ($playwrightTask.Actions -and $playwrightTask.Actions[0].Arguments -match '(?i)-Port\s+(\d+)') {
-                $playwrightPort = [int]$Matches[1]
-            }
-            $playwrightListeners = @(Get-NetTCPConnection -LocalPort $playwrightPort -State Listen -ErrorAction SilentlyContinue)
-            $nonLoopbackListener = $playwrightListeners | Where-Object LocalAddress -notin @('127.0.0.1', '::1') | Select-Object -First 1
-            $statePidProperty = if ($playwrightState) { $playwrightState.PSObject.Properties['processId'] } else { $null }
-            $managedListener = if ($statePidProperty -and $statePidProperty.Value) {
-                $playwrightListeners | Where-Object OwningProcess -eq ([int]$statePidProperty.Value) | Select-Object -First 1
-            } else { $null }
-            if ($nonLoopbackListener) {
-                $results.Add((New-ValidationResult FAIL Security 'Playwright HTTP binding' "Persistent Playwright MCP is listening on non-loopback address $($nonLoopbackListener.LocalAddress):$playwrightPort." "Unregister it immediately with $AIAgentRoot\Scripts\Unregister-PlaywrightMcpStartup.ps1."))
-            } elseif ($managedListener) {
-                $results.Add((New-ValidationResult PASS Runtime 'Playwright HTTP failsafe' "Managed loopback endpoint is listening at http://127.0.0.1:$playwrightPort/mcp."))
-            } else {
-                $results.Add((New-ValidationResult WARNING Runtime 'Playwright HTTP failsafe' 'The at-logon task is registered but its managed loopback listener is not currently verified.' "Inspect $AIAgentRoot\Logs\Playwright and the scheduled task, or unregister the failsafe."))
-            }
+        $legacyPlaywrightTask = Get-ScheduledTask -TaskName 'AI-Agent Playwright MCP' -ErrorAction SilentlyContinue
+        if ($legacyPlaywrightTask) {
+            $results.Add((New-ValidationResult WARNING Security 'Legacy Playwright startup task' 'A redundant Playwright MCP at-logon task from an earlier preview is still registered. Hermes now owns the stdio server lifecycle.' "Stop its process if running, then remove it with: Unregister-ScheduledTask -TaskName 'AI-Agent Playwright MCP' -Confirm:`$false"))
         }
     }
 
