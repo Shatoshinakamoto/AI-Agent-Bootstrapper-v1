@@ -1,1 +1,285 @@
-# AI-Agent-Bootstrapper-v1
+# AI-Agent Bootstrapper v1
+
+A production-oriented, rerunnable PowerShell bootstrapper for a Windows 11 Hermes Desktop development, debugging, automation, and security workstation.
+
+The bootstrapper **discovers before it installs**, installs only missing catalog items, rediscovers the real machine state, builds a least-privilege filesystem map, installs pinned MCP runtimes, generates a safe Hermes configuration fragment, and produces PASS/FAIL/WARNING remediation reports. Persistent or high-impact changes—Hermes merge, whole-drive access, Sysmon, continuous ProcMon, transcripts, Docker first run, and browser permissions—remain reviewable opt-ins.
+
+## What it configures
+
+### Workstation software
+
+- Git for Windows
+- Docker Desktop
+- Node.js LTS, npm, and npx
+- Python 3.14
+- PowerShell 7
+- Astral `uv`/`uvx`
+- Wireshark and Npcap detection
+- Microsoft Sysinternals Suite (ProcMon and Sysmon binaries)
+- Optional Hermes Agent/Desktop installation
+
+Existing software is detected through PATH, uninstall registry records, and known install locations, including discoverable Winget, MSI/EXE, Chocolatey, Scoop, manual, and ZIP-style installations. When Wireshark is missing, interactive setup asks whether to use package-default Npcap choices; the safe default is to defer to the signed interactive installer.
+
+### Hermes MCP stack
+
+| Server | Runtime | Purpose | Default trust |
+|---|---|---|---|
+| Windows MCP | pinned Python/uv tool | Desktop, processes, PowerShell, registry, Windows filesystem | Untrusted |
+| Filesystem MCP | pinned local npm package | Narrow, explicit workspace/project roots | Untrusted |
+| Git MCP | pinned Python/uv tool | Repository status, history, diff, and operations | Untrusted |
+| Docker MCP | pinned Python/uv tool | Dedicated Docker daemon/container/image access | Untrusted |
+| Playwright MCP | pinned local npm package | Isolated browser automation and artifacts | Untrusted |
+| Microsoft Learn MCP | official remote HTTPS endpoint | Current Microsoft documentation | Untrusted |
+| Memory MCP | pinned local npm package | Persistent non-sensitive debugging knowledge | Untrusted |
+
+Overlapping capabilities are intentional. The generated system prompt tells Hermes to choose the narrowest read-only source first and request approval for writes.
+
+## Requirements
+
+- Windows 11
+- PowerShell 7.2 or later (`pwsh`), not Windows PowerShell 5.1
+- A standard user session; Winget installers may request elevation
+- Internet access to the relevant package sources
+- App Installer/Winget for automatic workstation software installation
+- Enough free space for Docker Desktop, Node, Python, MCP packages, logs, and optional browser binaries
+
+Do **not** run the entire bootstrapper as SYSTEM. Use an ordinary administrative account and elevate only the explicit Sysmon/scheduled-task helpers when needed.
+
+## Quick start
+
+1. Clone or download this repository.
+2. Open PowerShell 7.
+3. Review [`Docs/SECURITY.md`](Docs/SECURITY.md).
+4. Run:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\Bootstrap.ps1
+```
+
+The interactive workflow lets you select:
+
+- `C:\AI-Agent`
+- `D:\AI-Agent`
+- `E:\AI-Agent`
+- a custom non-system path
+
+It then shows discovered projects before granting Filesystem MCP access.
+
+### Explicit root and projects
+
+```powershell
+.\Bootstrap.ps1 `
+  -AIAgentRoot D:\AI-Agent `
+  -ProjectRoot D:\src\service, D:\src\web
+```
+
+### Repeat without reinstalling workstation software
+
+```powershell
+.\Bootstrap.ps1 -AIAgentRoot D:\AI-Agent -SkipInstall
+```
+
+### Noninteractive run
+
+Noninteractive mode never approves discovered projects or whole drives implicitly. Discovered software/config/log/user locations are retained in `access-map.json` as denied review candidates unless their explicit opt-in switch is used. Pass approved projects explicitly:
+
+```powershell
+.\Bootstrap.ps1 `
+  -NonInteractive `
+  -AIAgentRoot E:\AI-Agent `
+  -ProjectRoot E:\repos\app `
+  -SkipProjectScan
+```
+
+### Optional Hermes installation and merge
+
+Hermes installation executes the official Nous Research installer downloaded at runtime. It requires two explicit switches. The script records the downloaded SHA-256 but cannot pin a mutable remote installer hash.
+
+```powershell
+.\Bootstrap.ps1 `
+  -AIAgentRoot D:\AI-Agent `
+  -InstallHermes `
+  -AcceptRemoteScripts `
+  -IncludeHermesDesktop
+```
+
+The generated MCP config is **not merged by default**. Review `D:\AI-Agent\Config\hermes-mcp.yaml`, then either run:
+
+```powershell
+D:\AI-Agent\Hermes\Merge-HermesConfig.ps1 -AIAgentRoot D:\AI-Agent
+```
+
+or opt into the merge during setup:
+
+```powershell
+.\Bootstrap.ps1 -AIAgentRoot D:\AI-Agent -MergeHermesConfig
+```
+
+The semantic merge validates YAML, creates a timestamped backup, preserves unrelated top-level settings, preserves non-managed MCP servers, deep-merges same-name managed servers, and atomically replaces the target file. Use `-PreserveExistingManagedServers` if same-name entries must remain entirely untouched. The merge intentionally does not overwrite Hermes identity or `agent.system_prompt`; review the generated `Hermes\system-prompt.txt` and apply it manually or adapt it to a project `AGENTS.md`.
+
+## Stages
+
+1. Select and validate the AI-Agent root.
+2. Discover software **before** installation and write `environment.before.json`.
+3. Install only missing/outdated catalog items with Winget.
+4. Refresh PATH and rediscover actual executables, install roots, configuration, logs, and projects.
+5. Build an approved filesystem access map from the selected workspace and explicit project/access decisions.
+6. Install pinned npm and uv MCP packages into the AI-Agent workspace.
+7. Generate Hermes MCP JSON/YAML and a capability/system prompt.
+8. Optionally back up and merge Hermes configuration.
+9. Validate the result and produce `SetupSummary.md` with remediation and manual steps.
+
+All generated paths derive from `$AIAgentRoot`; the project does not assume that software, repositories, configurations, or logs live on the same drive.
+
+## Important switches
+
+| Switch | Effect |
+|---|---|
+| `-AIAgentRoot <path>` | Selects a safe custom root directly |
+| `-RootChoice C|D|E|Custom` | Selects one of the supported root choices |
+| `-ProjectRoot <paths>` | Explicit project discovery and Filesystem MCP approval |
+| `-AdditionalFilesystemRoot <paths>` | Adds reviewed non-project roots; classified high risk |
+| `-WholeDriveRoot D:\` | Requests an entire drive; prompts with a high-risk warning |
+| `-ApproveHighRiskAccess` | Allows explicit whole-drive roots in noninteractive automation |
+| `-IncludeUserFolders` | Adds Documents and Downloads; high risk |
+| `-IncludeDetectedSoftwareRoots` | Adds discovered install roots; opt-in |
+| `-IncludeSensitiveConfigRoots` | Adds config directories that may contain tokens; high risk |
+| `-IncludeExistingLogRoots` | Adds existing log directories; high risk |
+| `-ConstrainGitToPrimaryProject` | Adds `--repository` when exactly one project is approved |
+| `-SkipInstall` | Discovery/generation only; no Winget installs |
+| `-InstallWiresharkSilently` | Explicitly accepts the Winget package's default Npcap choices |
+| `-SkipMcpInstall` | Generates pinned on-demand `npx`/`uvx` fallback entries |
+| `-InstallHermes -AcceptRemoteScripts` | Runs the official remote Hermes installer |
+| `-MergeHermesConfig` | Runs the reviewed backup/semantic merge stage |
+| `-WhatIf` | Prints the root and high-level plan without changing the machine |
+
+Run `Get-Help .\Bootstrap.ps1 -Detailed` for parameter metadata.
+
+## Generated workspace
+
+```text
+AI-Agent\
+├── Backups\Hermes\
+├── Config\
+│   ├── access-map.json
+│   ├── environment.before.json
+│   ├── environment.json
+│   ├── hermes-mcp.json
+│   ├── hermes-mcp.yaml
+│   ├── mcp-installation.json
+│   ├── project-roots.json
+│   ├── projects.json
+│   ├── SetupSummary.md
+│   └── sysmonconfig.xml
+├── Hermes\
+│   ├── Merge-HermesConfig.ps1
+│   ├── Test-HermesMCPs.ps1
+│   └── system-prompt.txt
+├── Logs\
+│   ├── Bootstrap\
+│   ├── Docker\
+│   ├── Playwright\
+│   ├── PowerShell\
+│   ├── ProcMon\
+│   ├── Sysmon\
+│   └── Validation\
+├── MCP\
+│   ├── Packages\npm\
+│   ├── Packages\uv-tools\
+│   ├── bin\
+│   └── Memory\
+├── Scripts\
+└── Workspace\
+    ├── CurrentIssues\
+    ├── KnownFixes\
+    └── Sessions\
+```
+
+## After setup
+
+Read the generated `Config\SetupSummary.md`. At minimum:
+
+1. Review and merge Hermes MCP configuration.
+2. Restart Hermes Desktop or run `/reload-mcp`.
+3. Run `Hermes\Test-HermesMCPs.ps1` or `hermes mcp test <name>` for every server.
+4. Launch Docker Desktop and finish its first-run WSL/Hyper-V choices.
+5. Review Npcap capture choices.
+6. Review `Config\sysmonconfig.xml` before installing Sysmon.
+7. Decide whether PowerShell transcripts or continuous ProcMon capture are acceptable.
+8. Keep Playwright isolated and do not grant browser-profile access without a specific need.
+
+Detailed instructions are in [`Docs/MANUAL-STEPS.md`](Docs/MANUAL-STEPS.md).
+
+## Idempotency and self-healing
+
+- Software installation is preceded and followed by discovery.
+- Existing acceptable versions are skipped.
+- Generated JSON is written through a temporary file and replaced.
+- Workspace creation and templates are safe to rerun; user-authored non-empty debug templates are not overwritten.
+- MCP packages are version-pinned; npm transitive dependencies are integrity-locked and installed with `npm ci` into managed local directories.
+- Hermes is backed up before changes and semantically merged rather than blindly overwritten.
+- Stale/missing roots and packages appear as validation warnings/failures with remediation.
+
+Rerunning can update generated managed MCP fields to the versions/policies in the catalogs. Existing same-name server keys not present in the generated entry are preserved.
+
+## Security model
+
+This project reduces accidental exposure; it is **not a sandbox**.
+
+- Filesystem MCP roots do not constrain Windows MCP, Git MCP, Docker MCP, or Playwright MCP.
+- Docker access is effectively daemon-level access and may imply host-level impact.
+- Windows MCP can expose powerful desktop, process, registry, and PowerShell actions.
+- MCP `trust: untrusted` depends on server annotations and Hermes approval mode. Do not use YOLO/approval-off modes for untrusted tasks.
+- Logs, transcripts, config files, Docker metadata, packet captures, browser data, and command history may contain secrets or personal data.
+- Generated config does not grant whole-drive access by default.
+- The bootstrapper never requests API keys and does not write secrets into Hermes configuration.
+
+Read [`Docs/SECURITY.md`](Docs/SECURITY.md) before broadening access.
+
+## Helpers
+
+| Script | Purpose |
+|---|---|
+| `Scripts\Start-ProcMon.ps1` / `Stop-ProcMon.ps1` | Start/stop an on-demand backing-file capture |
+| `Scripts\Register-ProcMonTask.ps1` | Explicit elevated opt-in for at-logon capture |
+| `Scripts\Install-Sysmon.ps1` / `Update-Sysmon.ps1` | Explicit elevated Sysmon policy actions |
+| `Scripts\Export-Sysmon.ps1` | Export a bounded event window to CSV/JSON |
+| `Scripts\Collect-DockerLogs.ps1` | Collect version, info, container logs, and redacted inspect data |
+| `Scripts\Enable-PowerShellTranscription.ps1` | Back up the profile and add an opt-in transcript hook |
+| `Scripts\Install-PlaywrightBrowser.ps1` | Explicit browser runtime installation/verification |
+| `Scripts\Validate-Environment.ps1` | Rerun environment validation |
+| `Hermes\Merge-HermesConfig.ps1` | Dry-run-capable backup and semantic merge |
+| `Hermes\Test-HermesMCPs.ps1` | Test all generated servers and save detailed output |
+
+## Development and tests
+
+Platform-neutral tests:
+
+```bash
+python -m venv .venv
+. .venv/bin/activate
+pip install -r Tests/requirements.txt
+pytest -q Tests
+```
+
+Windows PowerShell tests:
+
+```powershell
+.\Tests\Invoke-PowerShellTests.ps1
+```
+
+CI parses every PowerShell file with both tree-sitter and Microsoft's PowerShell parser, exercises config/access generation on Windows, validates catalogs, and tests Hermes merge preservation, backup, dry-run, and idempotency.
+
+## Documentation
+
+- [`Docs/ARCHITECTURE.md`](Docs/ARCHITECTURE.md)
+- [`Docs/SECURITY.md`](Docs/SECURITY.md)
+- [`Docs/MANUAL-STEPS.md`](Docs/MANUAL-STEPS.md)
+- [`Docs/TROUBLESHOOTING.md`](Docs/TROUBLESHOOTING.md)
+- [`Docs/CAPABILITIES.md`](Docs/CAPABILITIES.md)
+- [`CONTRIBUTING.md`](CONTRIBUTING.md)
+
+## License
+
+No license has been declared yet. The repository owner should add an appropriate license before redistribution.
