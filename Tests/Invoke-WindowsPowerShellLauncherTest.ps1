@@ -7,7 +7,7 @@ if ($PSVersionTable.PSEdition -ne 'Desktop') {
 
 $repositoryRoot = Split-Path $PSScriptRoot -Parent
 $testRoot = Join-Path $env:TEMP 'AI-Agent-Launcher-WhatIf'
-$output = @(& (Join-Path $repositoryRoot 'Bootstrap.ps1') -AIAgentRoot $testRoot -NonInteractive -WhatIf 2>&1 | ForEach-Object { $_.ToString() })
+$output = @(& (Join-Path $repositoryRoot 'Bootstrap.ps1') -AIAgentRoot $testRoot -NonInteractive -WhatIf *>&1 | ForEach-Object { $_.ToString() })
 $exitCode = $LASTEXITCODE
 if ($exitCode -notin @(0, $null)) {
     throw "Compatibility launcher returned exit code $exitCode.`n$($output -join [Environment]::NewLine)"
