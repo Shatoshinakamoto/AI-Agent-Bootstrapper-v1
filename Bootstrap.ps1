@@ -176,7 +176,8 @@ function Invoke-BootstrapInChildPowerShell {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$PowerShellPath,
-        [Parameter(Mandatory)][System.Collections.IDictionary]$BoundParameters
+        [Parameter(Mandatory)][System.Collections.IDictionary]$BoundParameters,
+        [Parameter(Mandatory)][ref]$ExitCode
     )
 
     $parameterJson = ConvertTo-PortableBoundParameterJson -BoundParameters $BoundParameters
@@ -203,7 +204,7 @@ try {
     $encodedCommand = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($childCommand))
     try {
         & $PowerShellPath -NoLogo -NoProfile -ExecutionPolicy Bypass -EncodedCommand $encodedCommand
-        return $LASTEXITCODE
+        $ExitCode.Value = $LASTEXITCODE
     } finally {
         if ($null -eq $oldCore) { Remove-Item Env:AI_AGENT_BOOTSTRAP_CORE -ErrorAction SilentlyContinue } else { $env:AI_AGENT_BOOTSTRAP_CORE = $oldCore }
         if ($null -eq $oldParameters) { Remove-Item Env:AI_AGENT_BOOTSTRAP_PARAMETERS -ErrorAction SilentlyContinue } else { $env:AI_AGENT_BOOTSTRAP_PARAMETERS = $oldParameters }
@@ -230,5 +231,6 @@ if (-not $compatiblePowerShell) {
 }
 
 Write-Host "Relaunching in PowerShell $($compatiblePowerShell.Version) at $($compatiblePowerShell.Path)..." -ForegroundColor Cyan
-$childExitCode = Invoke-BootstrapInChildPowerShell -PowerShellPath $compatiblePowerShell.Path -BoundParameters $PSBoundParameters
+$childExitCode = 1
+Invoke-BootstrapInChildPowerShell -PowerShellPath $compatiblePowerShell.Path -BoundParameters $PSBoundParameters -ExitCode ([ref]$childExitCode)
 exit $childExitCode
