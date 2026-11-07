@@ -217,7 +217,7 @@ Detailed instructions are in [`Docs/MANUAL-STEPS.md`](Docs/MANUAL-STEPS.md).
 - Existing acceptable versions are skipped.
 - Generated JSON is written through a temporary file and replaced.
 - Workspace creation and templates are safe to rerun; user-authored non-empty debug templates are not overwritten.
-- MCP packages are version-pinned and reinstalled into managed local directories.
+- MCP packages are version-pinned; npm transitive dependencies are integrity-locked and installed with `npm ci` into managed local directories.
 - Hermes is backed up before changes and semantically merged rather than blindly overwritten.
 - Stale/missing roots and packages appear as validation warnings/failures with remediation.
 

@@ -1,0 +1,11 @@
+{
+  "name": "ai-agent-mcp-packages",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pinned npm MCP runtime packages managed by AI-Agent Bootstrapper.",
+  "dependencies": {
+    "@modelcontextprotocol/server-filesystem": "2.2.0",
+    "@modelcontextprotocol/server-memory": "2.1.0",
+    "@playwright/mcp": "0.0.84"
+  }
+}

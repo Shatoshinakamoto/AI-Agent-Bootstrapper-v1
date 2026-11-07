@@ -64,7 +64,7 @@ Hermes configuration remains owned by Hermes. The bootstrapper generates a JSON 
 ## Idempotency strategy
 
 - Discovery is always the source of truth; installation results are not assumed.
-- Catalog versions and package identities are explicit.
+- Catalog versions and package identities are explicit; npm transitives carry lockfile integrity hashes.
 - `winget install --exact` is called only for a missing/outdated component.
 - The process PATH is rebuilt from machine, user, and current values after installation.
 - Directory creation uses `-Force` without removing user content.

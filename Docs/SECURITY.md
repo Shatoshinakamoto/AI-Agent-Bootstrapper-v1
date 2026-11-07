@@ -62,7 +62,7 @@ Memory persists to `MCP\Memory\memory.jsonl`. Store only non-sensitive facts. Me
 ## Package supply chain
 
 - npm/PyPI package identities and exact versions are pinned in `Config/mcp-packages.json`.
-- npm installs use a local managed prefix and disable audit/fund network noise.
+- npm top-level and transitive versions/integrity hashes are locked in `Config/mcp-npm-package-lock.json`; installation uses `npm ci --ignore-scripts` in a local managed prefix and disables audit/fund network noise.
 - uv tools use managed tool/bin directories.
 - On-demand `npx`/`uvx` is a fallback only when local installation is skipped or fails; it can fetch code on first server connection.
 - Winget IDs are exact but Winget sources and publisher signatures remain external trust dependencies.

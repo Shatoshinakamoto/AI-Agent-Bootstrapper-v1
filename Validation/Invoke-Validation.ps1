@@ -95,6 +95,8 @@ function Invoke-AIAgentValidation {
         'Hermes MCP YAML' = 'Config\hermes-mcp.yaml'
         'Hermes MCP merge fragment' = 'Config\hermes-mcp.json'
         'MCP launch modes' = 'Config\mcp-launch-modes.json'
+        'npm MCP package manifest' = 'Config\mcp-npm-package.json'
+        'npm MCP integrity lock' = 'Config\mcp-npm-package-lock.json'
         'Capability prompt' = 'Hermes\system-prompt.txt'
         'Capability reference' = 'Hermes\capabilities.md'
         'Sysmon policy' = 'Config\sysmonconfig.xml'

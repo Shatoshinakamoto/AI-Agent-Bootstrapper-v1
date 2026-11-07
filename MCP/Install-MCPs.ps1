@@ -10,32 +10,47 @@ function Install-NpmMcpPackages {
     )
 
     $npm = Get-FirstCommand -Name @('npm.cmd', 'npm')
-    if (-not $npm) {
-        Write-BootstrapLog -Level WARN -Message 'npm was not found; npm MCP packages will use npx fallback entries and download on first connection.'
+    $node = Get-FirstCommand -Name @('node.exe', 'node')
+    if (-not $npm -or -not $node) {
+        Write-BootstrapLog -Level WARN -Message 'Node.js/npm was not found; npm MCP packages will use npx fallback entries and may still be unavailable.'
         return [pscustomobject]@{ success = $false; mode = 'npx-fallback'; path = $null }
+    }
+    $nodeVersionResult = Invoke-LoggedCommand -FilePath $node.Path -ArgumentList @('--version') -IgnoreFailure -Quiet
+    $nodeVersion = ConvertTo-VersionSafe -Value (@($nodeVersionResult.Output) -join ' ')
+    if (-not $nodeVersion -or $nodeVersion.Major -lt 24) {
+        Write-BootstrapLog -Level WARN -Message "Node.js 24+ is required by the pinned Filesystem and Memory MCP packages; detected '$nodeVersion'."
+        return [pscustomobject]@{ success = $false; mode = 'node-version-unsupported'; path = $null }
     }
 
     $prefix = Join-Path $AIAgentRoot 'MCP\Packages\npm'
-    $packageJson = [ordered]@{
-        name = 'ai-agent-mcp-packages'
-        private = $true
-        version = '1.0.0'
-        description = 'Pinned MCP runtime packages managed by AI-Agent Bootstrapper.'
+    $managedPackage = Join-Path $AIAgentRoot 'Config\mcp-npm-package.json'
+    $managedLock = Join-Path $AIAgentRoot 'Config\mcp-npm-package-lock.json'
+    if (-not (Test-Path -LiteralPath $managedPackage -PathType Leaf) -or -not (Test-Path -LiteralPath $managedLock -PathType Leaf)) {
+        Write-BootstrapLog -Level WARN -Message 'The integrity-pinned npm package manifest/lock is missing; refusing an unlocked MCP install.'
+        return [pscustomobject]@{ success = $false; mode = 'lock-missing'; path = $prefix }
     }
-    Save-JsonFile -InputObject $packageJson -Path (Join-Path $prefix 'package.json')
+    $packageDefinition = Read-JsonFile -Path $managedPackage
+    if (-not $packageDefinition -or -not $packageDefinition.dependencies) { throw 'Managed npm package manifest is invalid.' }
     $specs = @('filesystem', 'playwright', 'memory') | ForEach-Object {
         $item = $PackageCatalog.packages.$_
+        $dependencyProperty = $packageDefinition.dependencies.PSObject.Properties[$item.package]
+        if (-not $dependencyProperty) { throw "npm lock manifest is missing $($item.package)." }
+        $lockedVersion = $dependencyProperty.Value
+        if ($lockedVersion -ne $item.version) { throw "npm lock manifest mismatch for $($item.package): catalog=$($item.version), manifest=$lockedVersion" }
         "$($item.package)@$($item.version)"
     }
 
-    if (-not $PSCmdlet.ShouldProcess($prefix, "Install pinned npm MCP packages: $($specs -join ', ')")) {
+    if (-not $PSCmdlet.ShouldProcess($prefix, "Install integrity-locked npm MCP packages: $($specs -join ', ')")) {
         return [pscustomobject]@{ success = $false; mode = 'WhatIf'; path = $prefix }
     }
+    $null = New-Item -ItemType Directory -Path $prefix -Force
+    Copy-Item -LiteralPath $managedPackage -Destination (Join-Path $prefix 'package.json') -Force
+    Copy-Item -LiteralPath $managedLock -Destination (Join-Path $prefix 'package-lock.json') -Force
 
     $oldSkip = $env:PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD
     $env:PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = '1'
     try {
-        $arguments = @('install', '--prefix', $prefix, '--save-exact', '--no-audit', '--no-fund') + $specs
+        $arguments = @('ci', '--prefix', $prefix, '--ignore-scripts', '--no-audit', '--no-fund')
         $result = Invoke-LoggedCommand -FilePath $npm.Path -ArgumentList $arguments -IgnoreFailure
     } finally {
         if ($null -eq $oldSkip) { Remove-Item Env:PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD -ErrorAction SilentlyContinue } else { $env:PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = $oldSkip }

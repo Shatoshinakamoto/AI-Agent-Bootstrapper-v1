@@ -30,8 +30,9 @@ function New-AIAgentWorkspace {
         foreach ($sourceDirectory in 'Scripts', 'Modules', 'Discovery', 'Validation', 'Reports', 'Docs', 'Templates', 'Hermes') {
             Copy-DirectoryContent -Source (Join-Path $RepositoryRoot $sourceDirectory) -Destination (Join-Path $AIAgentRoot $sourceDirectory)
         }
-        Copy-Item -LiteralPath (Join-Path $RepositoryRoot 'Config\mcp-packages.json') -Destination (Join-Path $AIAgentRoot 'Config\mcp-packages.json') -Force
-        Copy-Item -LiteralPath (Join-Path $RepositoryRoot 'Config\software-catalog.json') -Destination (Join-Path $AIAgentRoot 'Config\software-catalog.json') -Force
+        foreach ($configFile in 'mcp-packages.json', 'mcp-npm-package.json', 'mcp-npm-package-lock.json', 'software-catalog.json') {
+            Copy-Item -LiteralPath (Join-Path $RepositoryRoot "Config\$configFile") -Destination (Join-Path $AIAgentRoot "Config\$configFile") -Force
+        }
     }
 
     return [ordered]@{

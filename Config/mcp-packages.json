@@ -15,7 +15,8 @@
       "package": "@modelcontextprotocol/server-filesystem",
       "version": "2.2.0",
       "entrypoint": "@modelcontextprotocol/server-filesystem/dist/index.js",
-      "source": "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem"
+      "source": "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem",
+      "requiresNode": ">=24"
     },
     "git": {
       "ecosystem": "pypi",
@@ -38,7 +39,8 @@
       "package": "@playwright/mcp",
       "version": "0.0.84",
       "entrypoint": "@playwright/mcp/cli.js",
-      "source": "https://github.com/microsoft/playwright-mcp"
+      "source": "https://github.com/microsoft/playwright-mcp",
+      "requiresNode": ">=18"
     },
     "learn": {
       "ecosystem": "http",

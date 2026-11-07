@@ -50,6 +50,25 @@ def test_mcp_catalog_is_pinned_and_complete() -> None:
             assert package["package"]
         assert package["source"].startswith("https://")
     assert packages["learn"]["url"] == "https://learn.microsoft.com/api/mcp"
+    assert packages["filesystem"]["requiresNode"] == ">=24"
+    assert packages["memory"]["requiresNode"] == ">=24"
+    assert packages["windows"]["requiresPython"] == ">=3.14"
+
+
+def test_npm_lock_matches_catalog_and_pins_integrity() -> None:
+    catalog = load("Config/mcp-packages.json")["packages"]
+    package = load("Config/mcp-npm-package.json")
+    lock = load("Config/mcp-npm-package-lock.json")
+    expected = {
+        catalog[name]["package"]: catalog[name]["version"]
+        for name in ("filesystem", "playwright", "memory")
+    }
+    assert package["dependencies"] == expected
+    assert lock["packages"][""]["dependencies"] == expected
+    for path, entry in lock["packages"].items():
+        if path:
+            assert entry.get("version")
+            assert entry.get("integrity", "").startswith("sha512-")
 
 
 def test_generated_config_code_mentions_all_required_servers_and_safety_flags() -> None:
