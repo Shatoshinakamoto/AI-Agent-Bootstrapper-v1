@@ -174,6 +174,16 @@ Common causes:
 
 After changing config, restart Hermes Desktop or run `/reload-mcp`.
 
+## Claude, Codex, VS Code, Gemini, Copilot, Cursor, or Windsurf does not load MCPs
+
+The generated files are fragments and are not copied into client settings automatically. Check `Config\mcp-client-targets.json` and `Docs\MCP-CLIENT-CONFIGS.md`, then confirm that you merged the correct top-level object:
+
+- Claude, Gemini, Copilot, Cursor, and Windsurf use the generated `mcpServers` object.
+- VS Code uses the generated `servers` object in `.vscode\mcp.json`.
+- Codex uses the generated `[mcp_servers."name"]` TOML tables.
+
+Do not rename `mcpServers` to `mcp_servers` or copy the Hermes-only `lazy`/`trust` fields into another client. Confirm the generated absolute executable and entrypoint paths still exist, then use the client's MCP list/status command. If package availability changed, rerun the bootstrapper so all fragments are regenerated from one launch definition.
+
 ## Filesystem server cannot see a project
 
 Discovery does not grant access automatically. Confirm the root in:

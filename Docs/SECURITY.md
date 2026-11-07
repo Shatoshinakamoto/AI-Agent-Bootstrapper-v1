@@ -51,7 +51,7 @@ The generated configuration uses an isolated in-memory browser profile, does not
 
 Do not point it at a daily-use browser profile. Add allowed origins only after reviewing redirect and third-party request behavior; origin lists are not complete security boundaries.
 
-The generated transport is Hermes-managed stdio with `lazy: true`, which limits the server lifetime to the Hermes session. Hermes must own the Playwright process and its stdin/stdout channel; do not register a separate logon process or expose browser automation through a persistent network listener. Never disable the browser sandbox, grant unrestricted file access, or enable shared browser context without a reviewed requirement.
+The generated Hermes transport uses stdio with `lazy: true`, which limits the server lifetime to the Hermes session. Every supported client fragment likewise lets that client own the Playwright process and its stdin/stdout channel. Do not register a separate logon process or expose browser automation through a persistent network listener. Never disable the browser sandbox, grant unrestricted file access, or enable shared browser context without a reviewed requirement.
 
 ### Microsoft Learn MCP
 
@@ -60,6 +60,12 @@ The official anonymous Microsoft Learn endpoint is remote. Queries and metadata 
 ### Memory MCP
 
 Memory persists to `MCP\Memory\memory.jsonl`. Store only non-sensitive facts. Memory can outlive a chat and influence future reasoning. Review and delete stale or untrusted entries.
+
+### Multiple MCP clients
+
+Claude, Codex, VS Code, Gemini CLI, Copilot, Cursor, Windsurf, and Hermes each enforce different trust and approval models. A setting such as Hermes `trust: untrusted` does not transfer to another client. The generated fragments use only supported conservative fields—such as Gemini `trust: false`—and otherwise rely on the destination client's prompts. Review those prompts and never assume identical policy.
+
+Each active client launches its own stdio subprocesses. Loading every fragment simultaneously duplicates process, filesystem, Docker, browser, and memory capabilities; enable only clients that are actively needed. Multiple Memory subprocesses also target the same `MCP\Memory\memory.jsonl`, so avoid concurrent writers. Generated fragments contain no credentials and never overwrite destination files automatically.
 
 ## Package supply chain
 

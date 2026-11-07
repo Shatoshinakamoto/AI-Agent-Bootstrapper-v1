@@ -89,6 +89,10 @@ Restart Hermes Desktop or type:
 
 The bootstrapper does not overwrite an existing Hermes identity/system prompt. Review `Hermes\system-prompt.txt`; if you want it applied globally, merge its text manually into `agent.system_prompt` (when no personality is selected), or adapt the workflow portion into a project `AGENTS.md`. Do not replace an existing `SOUL.md` or project instructions blindly.
 
+### Review fragments for other MCP clients
+
+The bootstrapper also writes Claude, Codex, VS Code, Gemini CLI, GitHub Copilot, Cursor, and Windsurf fragments under `Config`. They are never installed automatically. Follow `Docs\MCP-CLIENT-CONFIGS.md`, back up each existing destination, and merge only its server object or TOML tables. Enable only clients you use—each open client launches a separate copy of every configured stdio server.
+
 ## 5. Complete optional interactive MCP setup and test each server
 
 Hermes starts the generated lazy stdio MCP servers on demand. Filesystem, Memory, Windows, Git, Docker, and Playwright should **not** be registered as independent startup processes because Hermes owns their stdin/stdout channels.

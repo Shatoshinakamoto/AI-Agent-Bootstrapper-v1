@@ -126,7 +126,7 @@ if (Read-SetupChoice -Prompt 'Install or verify the Playwright browser runtime i
 }
 
 Write-Host "`nInteractive MCP setup finished." -ForegroundColor Green
-Write-Host 'Generate or regenerate hermes-mcp.yaml after these choices so command/args select the resulting local or fallback mode.'
+Write-Host 'Regenerate the MCP client fragments after these choices so every command/args pair selects the resulting local or fallback mode.'
 Write-Host 'Hermes remains responsible for starting and stopping all configured stdio MCP servers.'
 Read-Host 'Press Enter to close this window'
 exit 0

@@ -29,6 +29,7 @@ Import-Module (Join-Path $root 'Modules\AIAgent.Common.psm1') -Force
 . (Join-Path $root 'Discovery\Discover-Configurations.ps1')
 . (Join-Path $root 'Discovery\Discover-Projects.ps1')
 . (Join-Path $root 'Discovery\Discover-Software.ps1')
+. (Join-Path $root 'MCP\Generate-ClientConfigs.ps1')
 . (Join-Path $root 'MCP\Generate-HermesConfig.ps1')
 . (Join-Path $root 'Workspace\Generate-SysmonConfig.ps1')
 
@@ -139,6 +140,87 @@ try {
     foreach ($name in 'filesystem', 'playwright', 'memory') {
         Assert-True ($launchModes.$name -eq 'local-npm') "$name test launch uses a managed local npm entrypoint path"
     }
+
+    $jsonClientSpecs = @(
+        [pscustomobject]@{ name = 'Claude'; file = 'claude-mcp.json'; root = 'mcpServers'; remote = 'url' },
+        [pscustomobject]@{ name = 'GitHub Copilot'; file = 'copilot-mcp.json'; root = 'mcpServers'; remote = 'url' },
+        [pscustomobject]@{ name = 'Cursor'; file = 'cursor-mcp.json'; root = 'mcpServers'; remote = 'url' },
+        [pscustomobject]@{ name = 'Windsurf'; file = 'windsurf-mcp.json'; root = 'mcpServers'; remote = 'url' },
+        [pscustomobject]@{ name = 'VS Code'; file = 'vscode-mcp.json'; root = 'servers'; remote = 'url' },
+        [pscustomobject]@{ name = 'Gemini CLI'; file = 'gemini-mcp.json'; root = 'mcpServers'; remote = 'httpUrl' }
+    )
+    foreach ($spec in $jsonClientSpecs) {
+        $clientPath = Join-Path $agent "Config\$($spec.file)"
+        Assert-True (Test-Path -LiteralPath $clientPath -PathType Leaf) "$($spec.name) MCP fragment is generated"
+        $clientConfig = Read-JsonFile -Path $clientPath
+        $clientServers = $clientConfig.PSObject.Properties[$spec.root].Value
+        foreach ($name in 'windows', 'filesystem', 'git', 'docker', 'playwright', 'memory') {
+            $expectedServer = $config.mcp_servers.$name
+            $actualServer = $clientServers.PSObject.Properties[$name].Value
+            Assert-True ($actualServer.command -ceq $expectedServer.command) "$($spec.name) preserves the exact $name command"
+            $expectedArgs = ConvertTo-Json -InputObject @($expectedServer.args) -Compress
+            $actualArgs = ConvertTo-Json -InputObject @($actualServer.args) -Compress
+            Assert-True ($actualArgs -ceq $expectedArgs) "$($spec.name) preserves the ordered $name arguments"
+        }
+        $remoteServer = $clientServers.PSObject.Properties['microsoft-learn'].Value
+        Assert-True ($remoteServer.PSObject.Properties[$spec.remote].Value -eq $config.mcp_servers.'microsoft-learn'.url) "$($spec.name) maps the Microsoft Learn HTTP endpoint"
+    }
+    $vscodeConfig = Read-JsonFile -Path (Join-Path $agent 'Config\vscode-mcp.json')
+    Assert-True ($vscodeConfig.servers.playwright.type -eq 'stdio') 'VS Code fragment identifies local servers as stdio'
+    Assert-True ($vscodeConfig.servers.'microsoft-learn'.type -eq 'http') 'VS Code fragment identifies Microsoft Learn as HTTP'
+    $geminiConfig = Read-JsonFile -Path (Join-Path $agent 'Config\gemini-mcp.json')
+    Assert-True ($geminiConfig.mcpServers.playwright.trust -eq $false) 'Gemini fragment keeps tool confirmation enabled'
+    Assert-True ($geminiConfig.mcpServers.playwright.timeout -eq 300000) 'Gemini fragment converts tool timeout seconds to milliseconds'
+
+    $codexPath = Join-Path $agent 'Config\codex-mcp.toml'
+    Assert-True (Test-Path -LiteralPath $codexPath -PathType Leaf) 'Codex MCP TOML fragment is generated'
+    $codexLaunches = @{}
+    $currentCodexServer = $null
+    foreach ($line in (Get-Content -LiteralPath $codexPath)) {
+        if ($line -match '^\[mcp_servers\."([A-Za-z0-9_-]+)"\]$') {
+            $currentCodexServer = $Matches[1]
+            $codexLaunches[$currentCodexServer] = [ordered]@{ command = $null; args = @(); url = $null }
+            continue
+        }
+        if ($line -match '^\[') { $currentCodexServer = $null; continue }
+        if (-not $currentCodexServer) { continue }
+        if ($line -match '^command = (".*")$') {
+            $codexLaunches[$currentCodexServer].command = ConvertFrom-Json -InputObject $Matches[1]
+        } elseif ($line -match '^args = (\[.*\])$') {
+            $codexLaunches[$currentCodexServer].args = @(ConvertFrom-Json -InputObject $Matches[1])
+        } elseif ($line -match '^url = (".*")$') {
+            $codexLaunches[$currentCodexServer].url = ConvertFrom-Json -InputObject $Matches[1]
+        }
+    }
+    foreach ($name in 'windows', 'filesystem', 'git', 'docker', 'playwright', 'memory') {
+        $expectedServer = $config.mcp_servers.$name
+        Assert-True ($codexLaunches[$name].command -ceq $expectedServer.command) "Codex preserves the exact $name command"
+        $expectedArgs = ConvertTo-Json -InputObject @($expectedServer.args) -Compress
+        $actualArgs = ConvertTo-Json -InputObject @($codexLaunches[$name].args) -Compress
+        Assert-True ($actualArgs -ceq $expectedArgs) "Codex preserves the ordered $name arguments"
+    }
+    Assert-True ($codexLaunches['microsoft-learn'].url -eq $config.mcp_servers.'microsoft-learn'.url) 'Codex maps the Microsoft Learn HTTP endpoint'
+    Assert-True (Test-Path -LiteralPath (Join-Path $agent 'Config\mcp-client-targets.json') -PathType Leaf) 'MCP client target manifest is generated'
+
+    $environmentProbeServers = [ordered]@{
+        docker = [ordered]@{
+            command = 'docker.exe'
+            args = @()
+            env = [ordered]@{ DOCKER_HOST = '${DOCKER_HOST}' }
+            connect_timeout = 10
+            timeout = 20
+        }
+    }
+    $codexEnvironmentProbe = ConvertTo-CodexMcpToml -Servers $environmentProbeServers
+    Assert-True ($codexEnvironmentProbe -match 'env_vars = \["DOCKER_HOST"\]') 'Codex inherits configured Docker environment variables without embedding values'
+    $vscodeEnvironmentProbe = ConvertTo-JsonClientServerMap -Servers $environmentProbeServers -Format VSCode
+    Assert-True ($vscodeEnvironmentProbe.docker.env.DOCKER_HOST -eq '${env:DOCKER_HOST}') 'VS Code receives its supported environment reference syntax'
+    $geminiEnvironmentProbe = ConvertTo-JsonClientServerMap -Servers $environmentProbeServers -Format Gemini
+    Assert-True ($geminiEnvironmentProbe.docker.env.DOCKER_HOST -eq '${DOCKER_HOST}') 'Gemini receives its supported environment reference syntax'
+    $portableEnvironmentProbe = ConvertTo-JsonClientServerMap -Servers $environmentProbeServers -Format Portable
+    $portableDockerEnvironment = Get-McpConfigValue -Entry (Get-McpConfigValue -Entry $portableEnvironmentProbe -Name 'docker') -Name 'env'
+    Assert-True ($null -eq $portableDockerEnvironment) 'Portable fragments rely on inherited environment instead of non-portable expansion syntax'
+
     $serverNames = @($config.mcp_servers.PSObject.Properties.Name)
     foreach ($name in 'windows', 'filesystem', 'git', 'docker', 'playwright', 'microsoft-learn', 'memory') {
         Assert-True ($serverNames -contains $name) "Generated config includes $name MCP"

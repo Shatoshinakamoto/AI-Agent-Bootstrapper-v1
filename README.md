@@ -1,6 +1,6 @@
 # AI-Agent Bootstrapper v1
 
-A production-oriented, rerunnable PowerShell bootstrapper for a Windows 11 Hermes Desktop development, debugging, automation, and security workstation.
+A production-oriented, rerunnable PowerShell bootstrapper for a Windows 11 AI development, debugging, automation, and security workstation, with MCP fragments for Hermes, Claude, Codex, VS Code, Gemini CLI, GitHub Copilot, Cursor, and Windsurf.
 
 The bootstrapper **discovers before it installs**, installs only missing catalog items, rediscovers the real machine state, builds a least-privilege filesystem map, installs pinned MCP runtimes, generates a safe Hermes configuration fragment, and produces PASS/FAIL/WARNING remediation reports. Persistent or high-impact changes—Hermes merge, whole-drive access, Sysmon, continuous ProcMon, transcripts, Docker first run, and browser permissions—remain reviewable opt-ins.
 
@@ -33,6 +33,10 @@ Existing software is detected through PATH, uninstall registry records, and know
 | Memory MCP | pinned local npm package | Persistent non-sensitive debugging knowledge | Untrusted |
 
 Overlapping capabilities are intentional. The generated system prompt tells Hermes to choose the narrowest read-only source first and request approval for writes. Windows, Filesystem, Git, Docker, Playwright, and Memory use Hermes-managed lazy stdio: Hermes executes each generated `command` plus `args`, supervises it on demand, and stops it with the client session. They are not ordinary Windows services and do not need logon startup tasks.
+
+### Multi-client MCP fragments
+
+The same pinned launch definitions are also translated into reviewable fragments for Claude Desktop/Claude Code, OpenAI Codex CLI, Visual Studio Code/GitHub Copilot, Google Gemini CLI, Cursor, and Windsurf. Client-specific transport, timeout, environment, and trust fields are mapped without adding secrets or unpinned packages. These artifacts never overwrite client configuration automatically; see [`Docs/MCP-CLIENT-CONFIGS.md`](Docs/MCP-CLIENT-CONFIGS.md) for destinations and safe merge steps.
 
 ## Requirements
 
@@ -144,7 +148,7 @@ The semantic merge validates YAML, creates a timestamped backup, preserves unrel
 4. Refresh PATH and rediscover actual executables, install roots, configuration, logs, and projects.
 5. Build an approved filesystem access map from the selected workspace and explicit project/access decisions.
 6. Install pinned npm and uv MCP packages into the AI-Agent workspace.
-7. Generate Hermes MCP JSON/YAML and a capability/system prompt.
+7. Generate Hermes plus cross-client MCP fragments and a capability/system prompt.
 8. Optionally back up and merge Hermes configuration.
 9. Validate the result and produce `SetupSummary.md` with remediation and manual steps.
 
@@ -182,14 +186,22 @@ AI-Agent\
 ├── Backups\Hermes\
 ├── Config\
 │   ├── access-map.json
+│   ├── claude-mcp.json
+│   ├── codex-mcp.toml
+│   ├── copilot-mcp.json
+│   ├── cursor-mcp.json
 │   ├── environment.before.json
 │   ├── environment.json
+│   ├── gemini-mcp.json
 │   ├── hermes-mcp.json
 │   ├── hermes-mcp.yaml
+│   ├── mcp-client-targets.json
 │   ├── mcp-installation.json
 │   ├── mcp-launch-modes.json
 │   ├── project-roots.json
 │   ├── projects.json
+│   ├── vscode-mcp.json
+│   ├── windsurf-mcp.json
 │   ├── SetupSummary.md
 │   └── sysmonconfig.xml
 ├── Hermes\
@@ -221,13 +233,14 @@ AI-Agent\
 Read the generated `Config\SetupSummary.md`. At minimum:
 
 1. Review and merge Hermes MCP configuration.
-2. Restart Hermes Desktop or run `/reload-mcp`.
-3. Run `Hermes\Test-HermesMCPs.ps1` or `hermes mcp test <name>` for every server; use `Scripts\Open-InteractiveMcpSetup.ps1` only when visible npm/npx/browser setup is needed.
-4. Launch Docker Desktop and finish its first-run WSL/Hyper-V choices.
-5. Review Npcap capture choices.
-6. Review `Config\sysmonconfig.xml` before installing Sysmon.
-7. Decide whether PowerShell transcripts or continuous ProcMon capture are acceptable.
-8. Keep Playwright isolated and do not grant browser-profile access without a specific need.
+2. Review `Docs\MCP-CLIENT-CONFIGS.md`; merge only the fragments for other clients you actually use.
+3. Restart Hermes Desktop or run `/reload-mcp`.
+4. Run `Hermes\Test-HermesMCPs.ps1` or `hermes mcp test <name>` for every server; use `Scripts\Open-InteractiveMcpSetup.ps1` only when visible npm/npx/browser setup is needed.
+5. Launch Docker Desktop and finish its first-run WSL/Hyper-V choices.
+6. Review Npcap capture choices.
+7. Review `Config\sysmonconfig.xml` before installing Sysmon.
+8. Decide whether PowerShell transcripts or continuous ProcMon capture are acceptable.
+9. Keep Playwright isolated and do not grant browser-profile access without a specific need.
 
 Detailed instructions are in [`Docs/MANUAL-STEPS.md`](Docs/MANUAL-STEPS.md).
 

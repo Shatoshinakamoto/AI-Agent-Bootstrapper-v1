@@ -137,6 +137,30 @@ def test_generated_config_code_mentions_all_required_servers_and_safety_flags() 
     assert "--isolated" in source
 
 
+def test_multi_client_mcp_artifacts_cover_major_windows_developer_clients() -> None:
+    core = (ROOT / "Bootstrap.Core.ps1").read_text(encoding="utf-8")
+    source = (ROOT / "MCP/Generate-ClientConfigs.ps1").read_text(encoding="utf-8")
+    assert "MCP\\Generate-ClientConfigs.ps1" in core
+    for artifact in (
+        "claude-mcp.json",
+        "codex-mcp.toml",
+        "vscode-mcp.json",
+        "gemini-mcp.json",
+        "copilot-mcp.json",
+        "cursor-mcp.json",
+        "windsurf-mcp.json",
+        "mcp-client-targets.json",
+    ):
+        assert artifact in source
+    assert "mcpServers" in source
+    assert "mcp_servers" in source
+    assert "servers =" in source
+    assert "httpUrl" in source
+    assert "trust'] = $false" in source
+    assert "@latest" not in source
+    assert "Generated fragments never overwrite an existing client configuration" in source
+
+
 def test_interactive_mcp_setup_keeps_hermes_as_process_lifecycle_owner() -> None:
     core = (ROOT / "Bootstrap.Core.ps1").read_text(encoding="utf-8")
     interactive = (ROOT / "Scripts/Open-InteractiveMcpSetup.ps1").read_text(encoding="utf-8")

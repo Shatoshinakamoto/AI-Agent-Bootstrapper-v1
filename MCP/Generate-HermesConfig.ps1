@@ -232,7 +232,8 @@ function New-HermesMcpConfig {
     }
     $jsonPath = Join-Path $AIAgentRoot 'Config\hermes-mcp.json'
     $yamlPath = Join-Path $AIAgentRoot 'Config\hermes-mcp.yaml'
-    if ($PSCmdlet.ShouldProcess($yamlPath, 'Generate pinned Hermes MCP configuration')) {
+    $clientConfigPaths = $null
+    if ($PSCmdlet.ShouldProcess((Join-Path $AIAgentRoot 'Config'), 'Generate pinned multi-client MCP configuration artifacts')) {
         $yaml = (ConvertTo-SimpleYaml -InputObject $config) -join "`n"
         if ($yaml -match '(?m)^\s+Length\s*:') {
             throw 'Refusing to write Hermes YAML because a scalar path was serialized as a Length mapping.'
@@ -246,6 +247,13 @@ function New-HermesMcpConfig {
             'microsoft-learn' = 'remote-http'
         }
         Save-JsonFile -InputObject $launchModes -Path (Join-Path $AIAgentRoot 'Config\mcp-launch-modes.json')
+        $clientConfigPaths = New-McpClientConfigArtifacts -AIAgentRoot $AIAgentRoot -Servers $servers
     }
-    return [pscustomobject]@{ config = $config; yamlPath = $yamlPath; jsonPath = $jsonPath; servers = @($servers.Keys) }
+    return [pscustomobject]@{
+        config = $config
+        yamlPath = $yamlPath
+        jsonPath = $jsonPath
+        clientConfigs = $clientConfigPaths
+        servers = @($servers.Keys)
+    }
 }

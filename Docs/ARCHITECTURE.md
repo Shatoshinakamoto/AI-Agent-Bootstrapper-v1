@@ -15,8 +15,8 @@ Windows PowerShell-compatible launcher
   → access-map approval
   → managed workspace
   → pinned MCP installation
-  → Hermes config generation
-  → optional backup/semantic merge
+  → Hermes and cross-client MCP config generation
+  → optional Hermes backup/semantic merge
   → validation and reports
 ```
 
@@ -31,7 +31,7 @@ Windows PowerShell-compatible launcher
 | `Discovery` | Software, config, log, project, and access-map inventory |
 | `Install` | Winget component installers and optional Hermes installer |
 | `Workspace` | Drive-derived layout, prompt, templates, and Sysmon policy generation |
-| `MCP` | Pinned npm/uv package installation and Hermes config generation |
+| `MCP` | Pinned npm/uv package installation and multi-client config generation |
 | `Hermes` | Atomic semantic YAML merge and runtime MCP tests |
 | `Scripts` | Runtime diagnostic, logging, browser, and validation helpers |
 | `Validation` | Structured PASS/FAIL/WARNING checks and remediation |
@@ -93,7 +93,9 @@ The map is not a universal sandbox. Dedicated Windows, Git, Docker, and Playwrig
 
 The generated local entries use Hermes-managed stdio with `lazy: true`. Hermes executes each server's pinned `command` and exact `args`, owns its stdin/stdout JSON-RPC channel, and supervises Filesystem, Memory, Windows, Git, Docker, and Playwright on demand. Per the [Hermes MCP configuration reference](https://hermes-agent.nousresearch.com/docs/reference/mcp-config-reference), lazy mode uses the on-disk schema cache and falls back to a normal eager connection when that cache is missing or stale. Launching any of these servers independently or at Windows logon leaves it without the Hermes-owned transport and creates a redundant process.
 
-`Scripts\Open-InteractiveMcpSetup.ps1` is an explicit operator workflow that opens a separate visible PowerShell window. The managed path remains `npm ci` against the integrity lock; exact-version `npx` preparation is separately warned because it may populate the user cache outside that lock. Playwright browser installation is visible and explicit, but process startup remains Hermes-owned.
+`Scripts\Open-InteractiveMcpSetup.ps1` is an explicit operator workflow that opens a separate visible PowerShell window. The managed path remains `npm ci` against the integrity lock; exact-version `npx` preparation is separately warned because it may populate the user cache outside that lock. Playwright browser installation is visible and explicit, but process startup remains client-owned.
+
+The canonical server set is translated into separate fragments for Hermes, Claude, Codex, VS Code, Gemini CLI, GitHub Copilot, Cursor, and Windsurf. Each client owns only the subprocesses it launches. Fragments are generated centrally but never merged into non-Hermes client settings automatically, because those files can contain unrelated settings or credentials.
 
 ## Data artifacts
 
@@ -105,8 +107,14 @@ The generated local entries use Hermes-managed stdio with `lazy: true`. Hermes e
 | `access-map.json` | Filesystem MCP generation and security review |
 | `mcp-installation.json` | Validation and fallback diagnosis |
 | `mcp-launch-modes.json` | Local package vs on-demand fallback diagnosis |
-| `hermes-mcp.json` | Safe semantic merge input |
-| `hermes-mcp.yaml` | Human review/copy-paste equivalent of the JSON fragment |
+| `hermes-mcp.json` | Safe Hermes semantic merge input |
+| `hermes-mcp.yaml` | Human-reviewable Hermes YAML equivalent |
+| `claude-mcp.json` | Claude Desktop/Claude Code `mcpServers` fragment |
+| `codex-mcp.toml` | Codex CLI `mcp_servers` TOML fragment |
+| `vscode-mcp.json` | VS Code `servers` fragment |
+| `gemini-mcp.json` | Gemini CLI `mcpServers` fragment |
+| `copilot-mcp.json`, `cursor-mcp.json`, `windsurf-mcp.json` | Portable client-specific `mcpServers` fragments |
+| `mcp-client-targets.json` | Artifact formats and common Windows destinations |
 | `validation-latest.json` | Automation and remediation |
 | `SetupSummary.md` | Operator handoff |
 
