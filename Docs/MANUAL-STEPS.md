@@ -91,7 +91,7 @@ The bootstrapper does not overwrite an existing Hermes identity/system prompt. R
 
 ### Review fragments for other MCP clients
 
-The bootstrapper also writes Claude, Codex, VS Code, Gemini CLI, GitHub Copilot, Cursor, and Windsurf fragments under `Config`. They are never installed automatically. Follow `Docs\MCP-CLIENT-CONFIGS.md`, back up each existing destination, and merge only its server object or TOML tables. Enable only clients you use—each open client launches a separate copy of every configured stdio server.
+The bootstrapper also writes separate Claude Desktop and Claude Code fragments plus Codex, VS Code, Gemini CLI, GitHub Copilot, Cursor, and Windsurf fragments under `Config`. They are never installed automatically. For Claude, use `claude-mcp.json` only with Desktop and `claude-code-mcp.json` only with Code; add remote Microsoft Learn to Desktop through **Settings → Connectors**, because `claude_desktop_config.json` accepts the local stdio entries but ignores remote URL servers. Follow `Docs\MCP-CLIENT-CONFIGS.md`, back up each existing destination, and merge only its server object or TOML tables. Enable only clients you use—each open client launches a separate copy of every configured stdio server.
 
 ## 5. Complete optional interactive MCP setup and test each server
 

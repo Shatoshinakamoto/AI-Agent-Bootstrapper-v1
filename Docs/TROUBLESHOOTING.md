@@ -174,15 +174,47 @@ Common causes:
 
 After changing config, restart Hermes Desktop or run `/reload-mcp`.
 
-## Claude, Codex, VS Code, Gemini, Copilot, Cursor, or Windsurf does not load MCPs
+## Claude Desktop reports that MCP servers failed to start
+
+Use `Config\claude-mcp.json` only for Claude Desktop. It contains six local stdio entries under `mcpServers`. It deliberately does **not** contain Microsoft Learn: Anthropic's current guidance says Desktop ignores remote URL entries in `claude_desktop_config.json`. Add `https://learn.microsoft.com/api/mcp` through **Settings → Connectors → Add custom connector** instead.
+
+1. Fully exit Claude Desktop.
+2. Validate `%APPDATA%\Claude\claude_desktop_config.json` as JSON and preserve unrelated settings.
+3. Confirm every generated absolute `command` path and Node script path in `args` still exists.
+4. Temporarily merge and test one server at a time to identify the failing process.
+5. Restart Desktop after each config edit and inspect its MCP logs/status.
+
+Claude Desktop does not load a terminal's `.env`. Safe literal values are included in generated `env` blocks, but unresolved `${NAME}` references are omitted. If Docker uses a non-default host, TLS path, or context, add reviewed literal values to Docker's Desktop entry or define persistent user environment variables before launching Desktop. Do not copy credentials into the generated fragment.
+
+Hermes uses lazy startup and longer canonical connection windows, while Claude Desktop can start several entries together. A server working in Hermes therefore proves its command and arguments but does not prove Desktop has the same environment or enough startup time.
+
+## Claude Code does not load the project MCPs
+
+Use `Config\claude-code-mcp.json`, not the Desktop fragment. Merge its `mcpServers` object into `<workspace>\.mcp.json`, accept Claude Code's project-server approval prompt, then run:
+
+```powershell
+claude mcp list
+claude doctor
+```
+
+The Code fragment explicitly uses `type: "stdio"` for local entries, `type: "http"` plus `url` for Microsoft Learn, `${NAME}` environment references, and millisecond tool timeouts. For a slow Windows startup, launch Claude Code with a larger host startup window:
+
+```powershell
+$env:MCP_TIMEOUT = '180000'
+claude --debug=mcp
+```
+
+Do not rename `mcpServers` to VS Code's `servers` or Hermes/Codex `mcp_servers`. Do not copy Hermes-only `lazy` or `trust` fields into Claude.
+
+## Codex, VS Code, Gemini, Copilot, Cursor, or Windsurf does not load MCPs
 
 The generated files are fragments and are not copied into client settings automatically. Check `Config\mcp-client-targets.json` and `Docs\MCP-CLIENT-CONFIGS.md`, then confirm that you merged the correct top-level object:
 
-- Claude, Gemini, Copilot, Cursor, and Windsurf use the generated `mcpServers` object.
+- Gemini, Copilot, Cursor, and Windsurf use the generated `mcpServers` object.
 - VS Code uses the generated `servers` object in `.vscode\mcp.json`.
 - Codex uses the generated `[mcp_servers."name"]` TOML tables.
 
-Do not rename `mcpServers` to `mcp_servers` or copy the Hermes-only `lazy`/`trust` fields into another client. Confirm the generated absolute executable and entrypoint paths still exist, then use the client's MCP list/status command. If package availability changed, rerun the bootstrapper so all fragments are regenerated from one launch definition.
+Confirm the generated absolute executable and entrypoint paths still exist, then use the client's MCP list/status command. If package availability changed, rerun the bootstrapper so all fragments are regenerated from one launch definition.
 
 ## Filesystem server cannot see a project
 

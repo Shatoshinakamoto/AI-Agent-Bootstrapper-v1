@@ -94,7 +94,8 @@ function Invoke-AIAgentValidation {
         'Access map' = 'Config\access-map.json'
         'Hermes MCP YAML' = 'Config\hermes-mcp.yaml'
         'Hermes MCP merge fragment' = 'Config\hermes-mcp.json'
-        'Claude MCP fragment' = 'Config\claude-mcp.json'
+        'Claude Desktop MCP fragment' = 'Config\claude-mcp.json'
+        'Claude Code MCP fragment' = 'Config\claude-code-mcp.json'
         'Codex MCP fragment' = 'Config\codex-mcp.toml'
         'VS Code MCP fragment' = 'Config\vscode-mcp.json'
         'Gemini MCP fragment' = 'Config\gemini-mcp.json'
@@ -113,6 +114,35 @@ function Invoke-AIAgentValidation {
         $path = Join-Path $AIAgentRoot $requiredFiles[$name]
         if (Test-Path -LiteralPath $path -PathType Leaf) { $results.Add((New-ValidationResult PASS Configuration $name $path)) }
         else { $results.Add((New-ValidationResult FAIL Configuration $name "Missing: $path" 'Re-run the bootstrapper; generated configuration is safe to recreate.')) }
+    }
+
+    $claudeDesktopPath = Join-Path $AIAgentRoot 'Config\claude-mcp.json'
+    if (Test-Path -LiteralPath $claudeDesktopPath -PathType Leaf) {
+        try {
+            $claudeDesktop = Get-Content -LiteralPath $claudeDesktopPath -Raw | ConvertFrom-Json -Depth 30
+            $desktopServerNames = @($claudeDesktop.mcpServers.PSObject.Properties.Name)
+            $expectedLocalNames = @('windows', 'filesystem', 'git', 'docker', 'playwright', 'memory')
+            $missingLocalNames = @($expectedLocalNames | Where-Object { $desktopServerNames -notcontains $_ })
+            if ($missingLocalNames.Count -eq 0 -and $desktopServerNames -notcontains 'microsoft-learn') {
+                $results.Add((New-ValidationResult PASS Configuration 'Claude Desktop transport contract' 'Six local stdio servers are present; remote Microsoft Learn is correctly excluded for connector setup.'))
+            } else {
+                $results.Add((New-ValidationResult FAIL Configuration 'Claude Desktop transport contract' "Missing local: $($missingLocalNames -join ', '); remote entry present: $($desktopServerNames -contains 'microsoft-learn')." 'Regenerate the Claude artifacts and add Microsoft Learn through Desktop Settings > Connectors.'))
+            }
+        } catch { $results.Add((New-ValidationResult FAIL Configuration 'Claude Desktop fragment JSON' $_.Exception.Message 'Regenerate Config\claude-mcp.json.')) }
+    }
+
+    $claudeCodePath = Join-Path $AIAgentRoot 'Config\claude-code-mcp.json'
+    if (Test-Path -LiteralPath $claudeCodePath -PathType Leaf) {
+        try {
+            $claudeCode = Get-Content -LiteralPath $claudeCodePath -Raw | ConvertFrom-Json -Depth 30
+            $invalidLocalTransports = @(@('windows', 'filesystem', 'git', 'docker', 'playwright', 'memory') | Where-Object { $claudeCode.mcpServers.$_.type -ne 'stdio' })
+            $learn = $claudeCode.mcpServers.'microsoft-learn'
+            if ($invalidLocalTransports.Count -eq 0 -and $learn.type -eq 'http' -and $learn.url -eq 'https://learn.microsoft.com/api/mcp') {
+                $results.Add((New-ValidationResult PASS Configuration 'Claude Code transport contract' 'Local entries are explicit stdio and Microsoft Learn is explicit HTTP.'))
+            } else {
+                $results.Add((New-ValidationResult FAIL Configuration 'Claude Code transport contract' "Invalid local transports: $($invalidLocalTransports -join ', '); Microsoft Learn type/url: $($learn.type) / $($learn.url)." 'Regenerate Config\claude-code-mcp.json before merging it into .mcp.json.'))
+            }
+        } catch { $results.Add((New-ValidationResult FAIL Configuration 'Claude Code fragment JSON' $_.Exception.Message 'Regenerate Config\claude-code-mcp.json.')) }
     }
 
     $accessPath = Join-Path $AIAgentRoot 'Config\access-map.json'

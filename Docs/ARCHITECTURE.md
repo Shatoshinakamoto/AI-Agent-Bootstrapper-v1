@@ -95,7 +95,7 @@ The generated local entries use Hermes-managed stdio with `lazy: true`. Hermes e
 
 `Scripts\Open-InteractiveMcpSetup.ps1` is an explicit operator workflow that opens a separate visible PowerShell window. The managed path remains `npm ci` against the integrity lock; exact-version `npx` preparation is separately warned because it may populate the user cache outside that lock. Playwright browser installation is visible and explicit, but process startup remains client-owned.
 
-The canonical server set is translated into separate fragments for Hermes, Claude, Codex, VS Code, Gemini CLI, GitHub Copilot, Cursor, and Windsurf. Each client owns only the subprocesses it launches. Fragments are generated centrally but never merged into non-Hermes client settings automatically, because those files can contain unrelated settings or credentials.
+The canonical server set is translated into separate fragments for Hermes, Claude Desktop, Claude Code, Codex, VS Code, Gemini CLI, GitHub Copilot, Cursor, and Windsurf. Claude Desktop receives only local stdio entries because its settings file ignores remote URL servers; Microsoft Learn is recorded as a manual Desktop connector. Each client owns only the subprocesses it launches. Fragments are generated centrally but never merged into non-Hermes client settings automatically, because those files can contain unrelated settings or credentials.
 
 ## Data artifacts
 
@@ -109,7 +109,8 @@ The canonical server set is translated into separate fragments for Hermes, Claud
 | `mcp-launch-modes.json` | Local package vs on-demand fallback diagnosis |
 | `hermes-mcp.json` | Safe Hermes semantic merge input |
 | `hermes-mcp.yaml` | Human-reviewable Hermes YAML equivalent |
-| `claude-mcp.json` | Claude Desktop/Claude Code `mcpServers` fragment |
+| `claude-mcp.json` | Claude Desktop local-stdio `mcpServers` fragment |
+| `claude-code-mcp.json` | Claude Code stdio/HTTP `mcpServers` project fragment |
 | `codex-mcp.toml` | Codex CLI `mcp_servers` TOML fragment |
 | `vscode-mcp.json` | VS Code `servers` fragment |
 | `gemini-mcp.json` | Gemini CLI `mcpServers` fragment |
