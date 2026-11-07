@@ -143,6 +143,7 @@ def test_multi_client_mcp_artifacts_cover_major_windows_developer_clients() -> N
     assert "MCP\\Generate-ClientConfigs.ps1" in core
     for artifact in (
         "claude-mcp.json",
+        "claude-code-mcp.json",
         "codex-mcp.toml",
         "vscode-mcp.json",
         "gemini-mcp.json",
@@ -157,6 +158,12 @@ def test_multi_client_mcp_artifacts_cover_major_windows_developer_clients() -> N
     assert "servers =" in source
     assert "httpUrl" in source
     assert "trust'] = $false" in source
+    assert "-Format ClaudeDesktop" in source
+    assert "-Format ClaudeCode" in source
+    assert "Claude Desktop ignores remote servers" in source
+    assert "--scope user" in source
+    assert "--scope local" in source
+    assert "schemaVersion = 2" in source
     assert "@latest" not in source
     assert "Generated fragments never overwrite an existing client configuration" in source
 

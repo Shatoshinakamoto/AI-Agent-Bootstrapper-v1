@@ -65,6 +65,8 @@ Memory persists to `MCP\Memory\memory.jsonl`. Store only non-sensitive facts. Me
 
 Claude, Codex, VS Code, Gemini CLI, Copilot, Cursor, Windsurf, and Hermes each enforce different trust and approval models. A setting such as Hermes `trust: untrusted` does not transfer to another client. The generated fragments use only supported conservative fields—such as Gemini `trust: false`—and otherwise rely on the destination client's prompts. Review those prompts and never assume identical policy.
 
+Claude Desktop and Claude Code also have different configuration surfaces. Desktop receives local stdio servers through `claude_desktop_config.json`, while remote Microsoft Learn access must be added and approved separately through Desktop's Connectors UI. Claude Code's project `.mcp.json` supports both transports and requires project-server approval. Do not move a remote URL or environment placeholder between these surfaces without reviewing the destination client's behavior.
+
 Each active client launches its own stdio subprocesses. Loading every fragment simultaneously duplicates process, filesystem, Docker, browser, and memory capabilities; enable only clients that are actively needed. Multiple Memory subprocesses also target the same `MCP\Memory\memory.jsonl`, so avoid concurrent writers. Generated fragments contain no credentials and never overwrite destination files automatically.
 
 ## Package supply chain

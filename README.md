@@ -36,7 +36,7 @@ Overlapping capabilities are intentional. The generated system prompt tells Herm
 
 ### Multi-client MCP fragments
 
-The same pinned launch definitions are also translated into reviewable fragments for Claude Desktop/Claude Code, OpenAI Codex CLI, Visual Studio Code/GitHub Copilot, Google Gemini CLI, Cursor, and Windsurf. Client-specific transport, timeout, environment, and trust fields are mapped without adding secrets or unpinned packages. These artifacts never overwrite client configuration automatically; see [`Docs/MCP-CLIENT-CONFIGS.md`](Docs/MCP-CLIENT-CONFIGS.md) for destinations and safe merge steps.
+The same pinned launch definitions are also translated into reviewable fragments for Claude Desktop, Claude Code, OpenAI Codex CLI, Visual Studio Code/GitHub Copilot, Google Gemini CLI, Cursor, and Windsurf. Claude receives separate Desktop and Code artifacts: the Desktop file contains local stdio servers only, while Microsoft Learn is added through Desktop's Connectors UI; the Code project fragment supports both stdio and HTTP. Client-specific transport, timeout, environment, and trust fields are mapped without adding secrets or unpinned packages. These artifacts never overwrite client configuration automatically; see [`Docs/MCP-CLIENT-CONFIGS.md`](Docs/MCP-CLIENT-CONFIGS.md) for destinations and safe merge steps.
 
 ## Requirements
 
@@ -187,6 +187,7 @@ AI-Agent\
 ├── Config\
 │   ├── access-map.json
 │   ├── claude-mcp.json
+│   ├── claude-code-mcp.json
 │   ├── codex-mcp.toml
 │   ├── copilot-mcp.json
 │   ├── cursor-mcp.json

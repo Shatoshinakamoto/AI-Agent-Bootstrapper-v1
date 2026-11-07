@@ -132,7 +132,7 @@ $($validationRows -join "`n")
 ## Required manual review
 
 1. **Hermes merge:** inspect ``Config\hermes-mcp.yaml`` and run ``Hermes\Merge-HermesConfig.ps1 -AIAgentRoot '$AIAgentRoot'`` from PowerShell 7. It creates a timestamped backup. Restart Hermes Desktop or use ``/reload-mcp``.
-2. **Other MCP clients:** review ``Docs\MCP-CLIENT-CONFIGS.md`` and ``Config\mcp-client-targets.json``. Back up each existing Claude, Codex, VS Code, Gemini, Copilot, Cursor, or Windsurf config and merge only the fragment for clients you use; never overwrite a full config.
+2. **Other MCP clients:** review ``Docs\MCP-CLIENT-CONFIGS.md`` and ``Config\mcp-client-targets.json``. Claude Desktop and Claude Code have separate fragments; add Microsoft Learn to Desktop through its Connectors UI, not its JSON file. Back up each existing Claude, Codex, VS Code, Gemini, Copilot, Cursor, or Windsurf config and merge only the fragment for clients you use; never overwrite a full config.
 3. **Capability prompt:** review ``Hermes\system-prompt.txt``. If desired, merge its text manually into Hermes ``agent.system_prompt`` or adapt it to a project ``AGENTS.md``; do not overwrite existing ``SOUL.md``/instructions.
 4. **MCP setup/tests:** Hermes lazily starts and supervises the configured stdio servers. For visible locked npm, exact-version npx fallback, and browser setup, run ``Scripts\Open-InteractiveMcpSetup.ps1 -AIAgentRoot '$AIAgentRoot'``. If package availability changes, rerun the bootstrapper with ``-SkipInstall`` before merging so command paths are regenerated. Then run ``Hermes\Test-HermesMCPs.ps1 -AIAgentRoot '$AIAgentRoot'`` and review every advertised tool.
 5. **Docker Desktop:** launch it, accept only terms you approve, choose WSL/Hyper-V settings, and wait for ``docker info`` to succeed. Docker MCP controls the Docker daemon; containers are not security sandboxes.
@@ -174,7 +174,8 @@ Then ask Hermes to perform read-only tasks first:
 - ``Config\access-map.json`` — approved roots and risk decisions
 - ``Config\hermes-mcp.yaml`` — human-reviewable Hermes MCP config
 - ``Config\hermes-mcp.json`` — Hermes merge fragment
-- ``Config\claude-mcp.json`` / ``Config\codex-mcp.toml`` — Claude and Codex fragments
+- ``Config\claude-mcp.json`` / ``Config\claude-code-mcp.json`` — separate Claude Desktop and Claude Code fragments
+- ``Config\codex-mcp.toml`` — Codex fragment
 - ``Config\vscode-mcp.json`` / ``Config\gemini-mcp.json`` — VS Code and Gemini CLI fragments
 - ``Config\copilot-mcp.json`` / ``Config\cursor-mcp.json`` / ``Config\windsurf-mcp.json`` — portable client fragments
 - ``Config\mcp-client-targets.json`` — formats and common Windows destinations

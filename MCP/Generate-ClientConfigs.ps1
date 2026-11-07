@@ -20,7 +20,7 @@ function ConvertTo-ClientEnvironment {
     [CmdletBinding()]
     param(
         [object]$Environment,
-        [ValidateSet('Portable', 'VSCode', 'Gemini')][string]$Style = 'Portable'
+        [ValidateSet('Portable', 'VSCode', 'Gemini', 'ClaudeCode')][string]$Style = 'Portable'
     )
 
     $result = [ordered]@{}
@@ -38,6 +38,7 @@ function ConvertTo-ClientEnvironment {
             $value = switch ($Style) {
                 'VSCode' { '${env:' + $variableName + '}' }
                 'Gemini' { '${' + $variableName + '}' }
+                'ClaudeCode' { '${' + $variableName + '}' }
                 default { $null }
             }
             # Portable mcpServers clients do not all implement the same expansion
@@ -53,22 +54,31 @@ function ConvertTo-JsonClientServerMap {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][System.Collections.IDictionary]$Servers,
-        [ValidateSet('Portable', 'VSCode', 'Gemini')][string]$Format
+        [ValidateSet('Portable', 'VSCode', 'Gemini', 'ClaudeDesktop', 'ClaudeCode')][string]$Format
     )
 
     $result = [ordered]@{}
+    $environmentStyle = switch ($Format) {
+        'VSCode' { 'VSCode' }
+        'Gemini' { 'Gemini' }
+        'ClaudeCode' { 'ClaudeCode' }
+        default { 'Portable' }
+    }
     foreach ($name in $Servers.Keys) {
         $source = $Servers[$name]
         $command = Get-McpConfigValue -Entry $source -Name 'command'
         $url = Get-McpConfigValue -Entry $source -Name 'url'
         $entry = [ordered]@{}
         if ($command) {
-            if ($Format -eq 'VSCode') { $entry['type'] = 'stdio' }
+            if ($Format -in @('VSCode', 'ClaudeCode')) { $entry['type'] = 'stdio' }
             $entry['command'] = [string]$command
             $entry['args'] = @((Get-McpConfigValue -Entry $source -Name 'args') | ForEach-Object { [string]$_ })
-            $environment = ConvertTo-ClientEnvironment -Environment (Get-McpConfigValue -Entry $source -Name 'env') -Style $Format
+            $environment = ConvertTo-ClientEnvironment -Environment (Get-McpConfigValue -Entry $source -Name 'env') -Style $environmentStyle
             if ($environment.Count) { $entry['env'] = $environment }
         } elseif ($url) {
+            # Claude Desktop ignores remote servers placed in
+            # claude_desktop_config.json. They must be added as connectors.
+            if ($Format -eq 'ClaudeDesktop') { continue }
             if ($Format -eq 'Gemini') { $entry['httpUrl'] = [string]$url }
             else {
                 $entry['type'] = 'http'
@@ -78,11 +88,11 @@ function ConvertTo-JsonClientServerMap {
             throw "MCP server '$name' has neither command nor URL."
         }
 
-        if ($Format -eq 'Gemini') {
+        if ($Format -in @('Gemini', 'ClaudeCode')) {
             $timeoutSeconds = Get-McpConfigValue -Entry $source -Name 'timeout'
             if ($timeoutSeconds) { $entry['timeout'] = [int64]$timeoutSeconds * 1000 }
-            $entry['trust'] = $false
         }
+        if ($Format -eq 'Gemini') { $entry['trust'] = $false }
         $result[[string]$name] = $entry
     }
     return $result
@@ -195,10 +205,13 @@ function New-McpClientConfigArtifacts {
 
     $configDirectory = Join-Path $AIAgentRoot 'Config'
     $portable = [ordered]@{ mcpServers = (ConvertTo-JsonClientServerMap -Servers $Servers -Format Portable) }
+    $claudeDesktop = [ordered]@{ mcpServers = (ConvertTo-JsonClientServerMap -Servers $Servers -Format ClaudeDesktop) }
+    $claudeCode = [ordered]@{ mcpServers = (ConvertTo-JsonClientServerMap -Servers $Servers -Format ClaudeCode) }
     $vscode = [ordered]@{ servers = (ConvertTo-JsonClientServerMap -Servers $Servers -Format VSCode) }
     $gemini = [ordered]@{ mcpServers = (ConvertTo-JsonClientServerMap -Servers $Servers -Format Gemini) }
     $paths = [ordered]@{
         claude = Join-Path $configDirectory 'claude-mcp.json'
+        claudeCode = Join-Path $configDirectory 'claude-code-mcp.json'
         codex = Join-Path $configDirectory 'codex-mcp.toml'
         vscode = Join-Path $configDirectory 'vscode-mcp.json'
         gemini = Join-Path $configDirectory 'gemini-mcp.json'
@@ -208,7 +221,8 @@ function New-McpClientConfigArtifacts {
         targets = Join-Path $configDirectory 'mcp-client-targets.json'
     }
 
-    Save-JsonFile -InputObject $portable -Path $paths.claude -Depth 30
+    Save-JsonFile -InputObject $claudeDesktop -Path $paths.claude -Depth 30
+    Save-JsonFile -InputObject $claudeCode -Path $paths.claudeCode -Depth 30
     Save-JsonFile -InputObject $portable -Path $paths.copilot -Depth 30
     Save-JsonFile -InputObject $portable -Path $paths.cursor -Depth 30
     Save-JsonFile -InputObject $portable -Path $paths.windsurf -Depth 30
@@ -217,14 +231,45 @@ function New-McpClientConfigArtifacts {
     Set-AtomicUtf8Text -Path $paths.codex -Content (ConvertTo-CodexMcpToml -Servers $Servers)
 
     $targetManifest = [ordered]@{
-        schemaVersion = 1
+        schemaVersion = 2
         policy = 'Generated fragments never overwrite an existing client configuration; merge only after review.'
         clients = [ordered]@{
-            claude = [ordered]@{
+            claudeDesktop = [ordered]@{
                 artifact = 'Config\claude-mcp.json'
-                format = 'mcpServers JSON'
-                targets = @('%APPDATA%\Claude\claude_desktop_config.json', '<workspace>\.mcp.json')
-                products = @('Claude Desktop', 'Claude Code')
+                format = 'mcpServers JSON; local stdio servers only'
+                targets = @('%APPDATA%\Claude\claude_desktop_config.json')
+                products = @('Claude Desktop')
+                remoteHttp = [ordered]@{
+                    policy = 'Do not place remote URL servers in claude_desktop_config.json; Claude Desktop ignores them.'
+                    destination = 'Settings > Connectors > Add custom connector'
+                    servers = @([ordered]@{
+                        name = 'microsoft-learn'
+                        url = [string](Get-McpConfigValue -Entry $Servers['microsoft-learn'] -Name 'url')
+                    })
+                }
+            }
+            claudeCode = [ordered]@{
+                artifact = 'Config\claude-code-mcp.json'
+                format = 'mcpServers JSON with explicit stdio/http transports and millisecond tool timeouts'
+                targets = @('<workspace>\.mcp.json')
+                products = @('Claude Code')
+                scopeGuidance = @(
+                    [ordered]@{
+                        scope = 'project'
+                        storage = '<workspace>\.mcp.json'
+                        method = 'Merge the reviewed mcpServers object and approve it in Claude Code.'
+                    },
+                    [ordered]@{
+                        scope = 'user'
+                        storage = '%USERPROFILE%\.claude.json'
+                        method = 'Use claude mcp add or add-json --scope user for each reviewed server; never replace the full file.'
+                    },
+                    [ordered]@{
+                        scope = 'local'
+                        storage = '%USERPROFILE%\.claude.json (project-specific entry)'
+                        method = 'Use claude mcp add or add-json --scope local for each reviewed server; never replace the full file.'
+                    }
+                )
             }
             codex = [ordered]@{
                 artifact = 'Config\codex-mcp.toml'

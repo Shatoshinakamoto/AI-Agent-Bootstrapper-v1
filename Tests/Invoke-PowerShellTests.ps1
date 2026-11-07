@@ -142,7 +142,7 @@ try {
     }
 
     $jsonClientSpecs = @(
-        [pscustomobject]@{ name = 'Claude'; file = 'claude-mcp.json'; root = 'mcpServers'; remote = 'url' },
+        [pscustomobject]@{ name = 'Claude Code'; file = 'claude-code-mcp.json'; root = 'mcpServers'; remote = 'url' },
         [pscustomobject]@{ name = 'GitHub Copilot'; file = 'copilot-mcp.json'; root = 'mcpServers'; remote = 'url' },
         [pscustomobject]@{ name = 'Cursor'; file = 'cursor-mcp.json'; root = 'mcpServers'; remote = 'url' },
         [pscustomobject]@{ name = 'Windsurf'; file = 'windsurf-mcp.json'; root = 'mcpServers'; remote = 'url' },
@@ -165,6 +165,26 @@ try {
         $remoteServer = $clientServers.PSObject.Properties['microsoft-learn'].Value
         Assert-True ($remoteServer.PSObject.Properties[$spec.remote].Value -eq $config.mcp_servers.'microsoft-learn'.url) "$($spec.name) maps the Microsoft Learn HTTP endpoint"
     }
+
+    $claudeDesktopPath = Join-Path $agent 'Config\claude-mcp.json'
+    Assert-True (Test-Path -LiteralPath $claudeDesktopPath -PathType Leaf) 'Claude Desktop MCP fragment is generated'
+    $claudeDesktopConfig = Read-JsonFile -Path $claudeDesktopPath
+    foreach ($name in 'windows', 'filesystem', 'git', 'docker', 'playwright', 'memory') {
+        $expectedServer = $config.mcp_servers.$name
+        $actualServer = $claudeDesktopConfig.mcpServers.PSObject.Properties[$name].Value
+        Assert-True ($actualServer.command -ceq $expectedServer.command) "Claude Desktop preserves the exact $name command"
+        $expectedArgs = ConvertTo-Json -InputObject @($expectedServer.args) -Compress
+        $actualArgs = ConvertTo-Json -InputObject @($actualServer.args) -Compress
+        Assert-True ($actualArgs -ceq $expectedArgs) "Claude Desktop preserves the ordered $name arguments"
+    }
+    Assert-True ($null -eq $claudeDesktopConfig.mcpServers.PSObject.Properties['microsoft-learn']) 'Claude Desktop fragment excludes remote HTTP servers that its config file ignores'
+
+    $claudeCodeConfig = Read-JsonFile -Path (Join-Path $agent 'Config\claude-code-mcp.json')
+    Assert-True ($claudeCodeConfig.mcpServers.playwright.type -eq 'stdio') 'Claude Code fragment explicitly identifies local servers as stdio'
+    Assert-True ($claudeCodeConfig.mcpServers.playwright.timeout -eq 300000) 'Claude Code fragment converts tool timeout seconds to milliseconds'
+    Assert-True ($claudeCodeConfig.mcpServers.'microsoft-learn'.type -eq 'http') 'Claude Code fragment identifies Microsoft Learn as HTTP'
+    Assert-True ($claudeCodeConfig.mcpServers.'microsoft-learn'.timeout -eq 120000) 'Claude Code fragment maps remote tool timeout in milliseconds'
+
     $vscodeConfig = Read-JsonFile -Path (Join-Path $agent 'Config\vscode-mcp.json')
     Assert-True ($vscodeConfig.servers.playwright.type -eq 'stdio') 'VS Code fragment identifies local servers as stdio'
     Assert-True ($vscodeConfig.servers.'microsoft-learn'.type -eq 'http') 'VS Code fragment identifies Microsoft Learn as HTTP'
@@ -200,7 +220,14 @@ try {
         Assert-True ($actualArgs -ceq $expectedArgs) "Codex preserves the ordered $name arguments"
     }
     Assert-True ($codexLaunches['microsoft-learn'].url -eq $config.mcp_servers.'microsoft-learn'.url) 'Codex maps the Microsoft Learn HTTP endpoint'
-    Assert-True (Test-Path -LiteralPath (Join-Path $agent 'Config\mcp-client-targets.json') -PathType Leaf) 'MCP client target manifest is generated'
+    $clientTargetPath = Join-Path $agent 'Config\mcp-client-targets.json'
+    Assert-True (Test-Path -LiteralPath $clientTargetPath -PathType Leaf) 'MCP client target manifest is generated'
+    $clientTargets = Read-JsonFile -Path $clientTargetPath
+    Assert-True ($clientTargets.schemaVersion -eq 2) 'MCP client target manifest records the split Claude contract'
+    Assert-True ($clientTargets.clients.claudeDesktop.remoteHttp.servers[0].url -eq $config.mcp_servers.'microsoft-learn'.url) 'Claude Desktop target records Microsoft Learn as a manual remote connector'
+    Assert-True ($clientTargets.clients.claudeCode.artifact -eq 'Config\claude-code-mcp.json') 'Claude Code target points to its dedicated project fragment'
+    Assert-True (@($clientTargets.clients.claudeCode.scopeGuidance | Where-Object scope -eq 'user').Count -eq 1) 'Claude Code target records safe CLI guidance for user scope'
+    Assert-True (@($clientTargets.clients.claudeCode.scopeGuidance | Where-Object scope -eq 'local').Count -eq 1) 'Claude Code target records safe CLI guidance for local scope'
 
     $environmentProbeServers = [ordered]@{
         docker = [ordered]@{
@@ -217,6 +244,11 @@ try {
     Assert-True ($vscodeEnvironmentProbe.docker.env.DOCKER_HOST -eq '${env:DOCKER_HOST}') 'VS Code receives its supported environment reference syntax'
     $geminiEnvironmentProbe = ConvertTo-JsonClientServerMap -Servers $environmentProbeServers -Format Gemini
     Assert-True ($geminiEnvironmentProbe.docker.env.DOCKER_HOST -eq '${DOCKER_HOST}') 'Gemini receives its supported environment reference syntax'
+    $claudeCodeEnvironmentProbe = ConvertTo-JsonClientServerMap -Servers $environmentProbeServers -Format ClaudeCode
+    Assert-True ($claudeCodeEnvironmentProbe.docker.env.DOCKER_HOST -eq '${DOCKER_HOST}') 'Claude Code receives its supported environment reference syntax'
+    $claudeDesktopEnvironmentProbe = ConvertTo-JsonClientServerMap -Servers $environmentProbeServers -Format ClaudeDesktop
+    $claudeDesktopDockerEnvironment = Get-McpConfigValue -Entry (Get-McpConfigValue -Entry $claudeDesktopEnvironmentProbe -Name 'docker') -Name 'env'
+    Assert-True ($null -eq $claudeDesktopDockerEnvironment) 'Claude Desktop fragment does not emit unresolved environment placeholders'
     $portableEnvironmentProbe = ConvertTo-JsonClientServerMap -Servers $environmentProbeServers -Format Portable
     $portableDockerEnvironment = Get-McpConfigValue -Entry (Get-McpConfigValue -Entry $portableEnvironmentProbe -Name 'docker') -Name 'env'
     Assert-True ($null -eq $portableDockerEnvironment) 'Portable fragments rely on inherited environment instead of non-portable expansion syntax'
