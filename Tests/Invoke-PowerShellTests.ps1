@@ -226,6 +226,8 @@ try {
     Assert-True ($clientTargets.schemaVersion -eq 2) 'MCP client target manifest records the split Claude contract'
     Assert-True ($clientTargets.clients.claudeDesktop.remoteHttp.servers[0].url -eq $config.mcp_servers.'microsoft-learn'.url) 'Claude Desktop target records Microsoft Learn as a manual remote connector'
     Assert-True ($clientTargets.clients.claudeCode.artifact -eq 'Config\claude-code-mcp.json') 'Claude Code target points to its dedicated project fragment'
+    Assert-True (@($clientTargets.clients.claudeCode.scopeGuidance | Where-Object scope -eq 'user').Count -eq 1) 'Claude Code target records safe CLI guidance for user scope'
+    Assert-True (@($clientTargets.clients.claudeCode.scopeGuidance | Where-Object scope -eq 'local').Count -eq 1) 'Claude Code target records safe CLI guidance for local scope'
 
     $environmentProbeServers = [ordered]@{
         docker = [ordered]@{

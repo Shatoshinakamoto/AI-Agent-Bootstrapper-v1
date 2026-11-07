@@ -161,6 +161,8 @@ def test_multi_client_mcp_artifacts_cover_major_windows_developer_clients() -> N
     assert "-Format ClaudeDesktop" in source
     assert "-Format ClaudeCode" in source
     assert "Claude Desktop ignores remote servers" in source
+    assert "--scope user" in source
+    assert "--scope local" in source
     assert "schemaVersion = 2" in source
     assert "@latest" not in source
     assert "Generated fragments never overwrite an existing client configuration" in source

@@ -184,7 +184,17 @@ Use `Config\claude-mcp.json` only for Claude Desktop. It contains six local stdi
 4. Temporarily merge and test one server at a time to identify the failing process.
 5. Restart Desktop after each config edit and inspect its MCP logs/status.
 
-Claude Desktop does not load a terminal's `.env`. Safe literal values are included in generated `env` blocks, but unresolved `${NAME}` references are omitted. If Docker uses a non-default host, TLS path, or context, add reviewed literal values to Docker's Desktop entry or define persistent user environment variables before launching Desktop. Do not copy credentials into the generated fragment.
+On Windows, collect the actual per-server reason rather than guessing from the UI summary:
+
+```powershell
+$claudeLogRoot = Join-Path $env:APPDATA 'Claude\logs'
+Get-ChildItem -LiteralPath $claudeLogRoot -Filter 'mcp*.log' -ErrorAction SilentlyContinue |
+    ForEach-Object { "`n=== $($_.Name) ==="; Get-Content -LiteralPath $_.FullName -Tail 100 }
+```
+
+Claude Desktop does not load a terminal's `.env`. Safe literal values are included in generated `env` blocks, but unresolved `${NAME}` references are omitted. If Docker uses a non-default host, TLS path, or context, add reviewed literal values to Docker's Desktop entry or define persistent user environment variables before launching Desktop. If a log specifically reports an unresolved `${APPDATA}` path, add the fully expanded, non-secret `APPDATA` value to that server's `env` object and restart Desktop. Do not copy credentials into the generated fragment.
+
+Current official MCP documentation runs `npx` directly in the Windows Desktop configuration; it does not require a blanket `cmd /C` wrapper. The normal managed artifact is even narrower—absolute `node.exe` plus a pinned local script. Preserve that canonical launch and diagnose a fallback from its log before introducing a shell wrapper.
 
 Hermes uses lazy startup and longer canonical connection windows, while Claude Desktop can start several entries together. A server working in Hermes therefore proves its command and arguments but does not prove Desktop has the same environment or enough startup time.
 

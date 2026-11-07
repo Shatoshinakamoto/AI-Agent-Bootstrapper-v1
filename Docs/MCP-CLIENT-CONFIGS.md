@@ -18,7 +18,7 @@ These are **merge fragments**, not permission to overwrite an existing client co
 | Cursor | `Config\cursor-mcp.json` | portable `mcpServers` JSON | `%USERPROFILE%\.cursor\mcp.json` or `<workspace>\.cursor\mcp.json` |
 | Windsurf | `Config\windsurf-mcp.json` | portable `mcpServers` JSON | `%USERPROFILE%\.codeium\windsurf\mcp_config.json` |
 
-`Config\mcp-client-targets.json` records these destinations and the Claude Desktop remote-connector requirement in machine-readable form. Client versions can change schemas or locations; verify against the installed client's documentation before merging. Extension-managed clients without a stable standalone file contract (for example, some Cline or Roo Code releases) should be configured through their UI using the generated portable values rather than by editing extension storage.
+`Config\mcp-client-targets.json` records these destinations, the Claude Desktop remote-connector requirement, and safe Claude Code scope guidance in machine-readable form. Client versions can change schemas or locations; verify against the installed client's documentation before merging. Extension-managed clients without a stable standalone file contract (for example, some Cline or Roo Code releases) should be configured through their UI using the generated portable values rather than by editing extension storage.
 
 ## Claude Desktop and Claude Code are different targets
 
@@ -51,7 +51,9 @@ URL:  https://learn.microsoft.com/api/mcp
 
 Claude Desktop is a GUI process and does not load a terminal's `.env` file. The generated fragment therefore uses absolute command paths, keeps safe literal values such as `MEMORY_FILE_PATH`, and does not emit unresolved `${NAME}` placeholders. If Docker requires non-default `DOCKER_HOST`, TLS, certificate-path, or context values, add reviewed literal values to Docker's `env` block or define them as persistent user environment variables before starting Desktop. Never place a token in the generated workspace.
 
-Fully exit Claude Desktop before editing its config, preserve every unrelated top-level setting and existing server, restart it, and test one server at a time.
+Some older third-party Windows instructions recommend changing every npm launch to `cmd /C`. The current official MCP 2026-07-28 Claude Desktop guide uses `"command": "npx"` directly on Windows, without that wrapper. The bootstrapper normally avoids the question entirely by invoking an absolute `node.exe` with the pinned local JavaScript entrypoint. Do not alter the canonical command or prepend a shell unless the installed client's server log identifies that exact spawn problem; if generation selected an `npx` fallback, first repair the managed local package installation and regenerate.
+
+Fully exit Claude Desktop before editing its config, preserve every unrelated top-level setting and existing server, restart it, and test one server at a time. On Windows, inspect `%APPDATA%\Claude\logs\mcp.log` and `mcp-server-<name>.log` for the actual spawn or protocol error.
 
 ### Claude Code
 
@@ -68,6 +70,24 @@ After merging it into the workspace `.mcp.json`, approve the project-scoped serv
 claude mcp list
 claude doctor
 ```
+
+Claude Code supports three scopes:
+
+| Scope | Storage/visibility | Safe setup method |
+|---|---|---|
+| `project` | `<workspace>\.mcp.json`; shareable with the project | Merge the reviewed generated `mcpServers` object. |
+| `user` | `%USERPROFILE%\.claude.json`; available across projects | Import each reviewed entry with `claude mcp add` or `add-json --scope user`. |
+| `local` | Project-specific private data in `%USERPROFILE%\.claude.json` | Import each reviewed entry with `claude mcp add` or `add-json --scope local` (the CLI default). |
+
+Do not replace `.claude.json` with the generated fragment; it contains other Claude state and settings. For example, to review and import only the Filesystem entry at user scope:
+
+```powershell
+$fragment = Get-Content "$AIAgentRoot\Config\claude-code-mcp.json" -Raw | ConvertFrom-Json
+$serverJson = $fragment.mcpServers.filesystem | ConvertTo-Json -Depth 30 -Compress
+claude mcp add-json --scope user filesystem $serverJson
+```
+
+Repeat deliberately for only the servers that should have that scope.
 
 Claude Code's `timeout` field controls tool-call duration, not process startup. If a managed Windows server needs more than Claude Code's default startup window, launch Claude Code from a session with a reviewed startup limit:
 
@@ -117,6 +137,7 @@ For Gemini CLI, use `/mcp list`; for VS Code, run **MCP: List Servers**. Cursor 
 
 ## References
 
+- [Official MCP 2026-07-28 guide: connect Claude Desktop to local servers](https://modelcontextprotocol.io/docs/2026-07-28/develop/connect-local-servers)
 - [Anthropic Claude Code MCP documentation](https://code.claude.com/docs/en/mcp)
 - [Anthropic remote HTTP scaffold: Desktop/Claude.ai connector requirement](https://github.com/anthropics/claude-plugins-official/blob/main/plugins/mcp-server-dev/skills/build-mcp-server/references/remote-http-scaffold.md)
 - [Anthropic quickstart: documented Desktop stdio structure and environment behavior](https://github.com/anthropics/claude-quickstarts/blob/main/managed-agents/mcp-server-typescript/skill.md)

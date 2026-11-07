@@ -253,6 +253,23 @@ function New-McpClientConfigArtifacts {
                 format = 'mcpServers JSON with explicit stdio/http transports and millisecond tool timeouts'
                 targets = @('<workspace>\.mcp.json')
                 products = @('Claude Code')
+                scopeGuidance = @(
+                    [ordered]@{
+                        scope = 'project'
+                        storage = '<workspace>\.mcp.json'
+                        method = 'Merge the reviewed mcpServers object and approve it in Claude Code.'
+                    },
+                    [ordered]@{
+                        scope = 'user'
+                        storage = '%USERPROFILE%\.claude.json'
+                        method = 'Use claude mcp add or add-json --scope user for each reviewed server; never replace the full file.'
+                    },
+                    [ordered]@{
+                        scope = 'local'
+                        storage = '%USERPROFILE%\.claude.json (project-specific entry)'
+                        method = 'Use claude mcp add or add-json --scope local for each reviewed server; never replace the full file.'
+                    }
+                )
             }
             codex = [ordered]@{
                 artifact = 'Config\codex-mcp.toml'
