@@ -20,6 +20,7 @@ function Find-SysinternalsExecutable {
     $roots = @(
         (Join-Path $env:ProgramFiles 'Sysinternals'),
         (Join-Path $env:ProgramFiles 'Sysinternals Suite'),
+        (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps'),
         (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages')
     ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) }
     foreach ($root in $roots) {

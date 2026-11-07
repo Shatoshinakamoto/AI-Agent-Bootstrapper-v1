@@ -36,6 +36,10 @@ def test_software_catalog_has_unique_required_components() -> None:
     for key in ("Git", "PowerShell", "Python", "Node", "Docker", "Wireshark", "Sysinternals", "Uv"):
         assert by_key[key]["wingetId"], key
         assert by_key[key]["commands"], key
+    assert by_key["Sysinternals"]["wingetFallback"] == {
+        "id": "9P7KNL5RWT25",
+        "source": "msstore",
+    }
 
 
 def test_mcp_catalog_is_pinned_and_complete() -> None:
@@ -86,6 +90,7 @@ def test_registry_discovery_guards_optional_values_under_strict_mode() -> None:
     assert "$_.WindowsInstaller" not in source
     assert "$properties['WindowsInstaller']" in source
     assert "[AllowEmptyCollection()][object[]]$RegistryRecords" in source
+    assert "Microsoft.SysinternalsSuite_8wekyb3d8bbwe\\Procmon.exe" in source
 
 
 def test_configuration_discovery_accepts_an_empty_candidate_list() -> None:
@@ -99,6 +104,8 @@ def test_winget_upgrade_falls_back_and_busy_installs_retry() -> None:
     assert "$noApplicationsFoundExitCode = -1978335212" in source
     assert "$installInProgressExitCode = -1978334974" in source
     assert "Start-Sleep -Seconds 15" in source
+    assert "@('--source', $Source)" in source
+    assert "$entry.PSObject.Properties['wingetFallback']" in source
 
 
 def test_powershell_does_not_assign_read_only_automatic_variables() -> None:

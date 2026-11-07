@@ -147,6 +147,10 @@
         "procexp.exe"
       ],
       "wingetId": "Microsoft.Sysinternals.Suite",
+      "wingetFallback": {
+        "id": "9P7KNL5RWT25",
+        "source": "msstore"
+      },
       "minimumVersion": null,
       "required": true,
       "restartLikely": false,

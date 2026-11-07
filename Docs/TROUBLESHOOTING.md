@@ -194,16 +194,23 @@ Then merge config and reload MCP. Do not solve a narrow missing path by granting
 
 The server intentionally does not use `--allow-unrestricted-file-access`. Put test fixtures inside an approved workspace/project root and launch Hermes from the intended workspace context. Keep uploads non-sensitive. Avoid persistent profile or secrets-file options.
 
-## ProcMon not found
+## ProcMon not found or the Sysinternals ZIP hash does not match
 
-Sysinternals Suite may be installed under a Winget package directory not yet on PATH. The helper searches common and bounded Winget locations. Confirm:
+The community Winget package downloads a Microsoft-hosted ZIP whose contents can change before its manifest hash is refreshed. The bootstrapper never bypasses a hash mismatch; it falls back to Microsoft's signed Store package (`9P7KNL5RWT25`). Sysinternals may then be exposed through Windows app-execution aliases instead of a traditional install directory. Confirm:
 
 ```powershell
 Get-Command Procmon64.exe,Procmon.exe -ErrorAction SilentlyContinue
+Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WindowsApps" -Filter 'Procmon*.exe' -Recurse -Depth 2
 Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Filter Procmon64.exe -Recurse -Depth 5
 ```
 
-Reinstall the signed Microsoft Sysinternals Suite if missing.
+If both sources failed, retry the signed Store package without overriding any security checks:
+
+```powershell
+winget install --id 9P7KNL5RWT25 --source msstore --exact --accept-package-agreements --accept-source-agreements
+```
+
+Then open a new terminal and rerun validation.
 
 ## Sysmon install/update fails
 
