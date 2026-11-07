@@ -98,7 +98,9 @@ $($installRows -join "`n")
 | microsoft-learn | Official remote documentation search | untrusted |
 | memory | Persistent non-sensitive knowledge | untrusted |
 
-## Approved filesystem access
+## Filesystem access decisions
+
+Denied discovery candidates remain listed for review; only existing rows with ``Approved = True`` contribute to the minimized Filesystem MCP root list.
 
 | Category | Risk | Approved | Path | Reason |
 |---|---|---:|---|---|

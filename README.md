@@ -82,7 +82,7 @@ It then shows discovered projects before granting Filesystem MCP access.
 
 ### Noninteractive run
 
-Noninteractive mode never approves discovered projects or whole drives implicitly. Pass approved projects explicitly:
+Noninteractive mode never approves discovered projects or whole drives implicitly. Discovered software/config/log/user locations are retained in `access-map.json` as denied review candidates unless their explicit opt-in switch is used. Pass approved projects explicitly:
 
 ```powershell
 .\Bootstrap.ps1 `

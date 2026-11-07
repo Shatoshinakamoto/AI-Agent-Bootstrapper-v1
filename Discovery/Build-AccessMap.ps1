@@ -60,17 +60,17 @@ function Build-McpAccessMap {
         if ($entry) { $entries.Add($entry) }
     }
 
-    if ($IncludeUserFolders) {
-        foreach ($folderName in 'MyDocuments', 'UserProfile') {
-            $path = if ($folderName -eq 'UserProfile') { Join-Path ([Environment]::GetFolderPath('UserProfile')) 'Downloads' } else { [Environment]::GetFolderPath($folderName) }
-            if ($path -and (Test-Path -LiteralPath $path -PathType Container)) {
-                $entry = New-AccessMapEntry -Path $path -Category 'UserData' -Risk High -Reason 'Explicitly approved user document/download access.' -Source 'UserOptIn'
-                if ($entry) { $entries.Add($entry) }
-            }
+    foreach ($folderName in 'MyDocuments', 'UserProfile') {
+        $path = if ($folderName -eq 'UserProfile') { Join-Path ([Environment]::GetFolderPath('UserProfile')) 'Downloads' } else { [Environment]::GetFolderPath($folderName) }
+        if ($path -and (Test-Path -LiteralPath $path -PathType Container)) {
+            $reason = if ($IncludeUserFolders) { 'Explicitly approved user document/download access.' } else { 'Discovered user folder; denied by default because it may contain personal or sensitive data.' }
+            $source = if ($IncludeUserFolders) { 'UserOptIn' } else { 'DiscoveryCandidate' }
+            $entry = New-AccessMapEntry -Path $path -Category 'UserData' -Risk High -Reason $reason -Approved ([bool]$IncludeUserFolders) -Source $source
+            if ($entry) { $entries.Add($entry) }
         }
     }
 
-    if ($IncludeDetectedSoftwareRoots -and $Environment -and $Environment.software) {
+    if ($Environment -and $Environment.software) {
         $softwareItems = if ($Environment.software -is [System.Collections.IDictionary]) {
             @($Environment.software.Keys | ForEach-Object { [pscustomobject]@{ Name = $_; Value = $Environment.software[$_] } })
         } else {
@@ -79,28 +79,29 @@ function Build-McpAccessMap {
         foreach ($property in $softwareItems) {
             $location = $property.Value.installLocation
             if ($location -and (Test-Path -LiteralPath $location -PathType Container)) {
-                $entry = New-AccessMapEntry -Path $location -Category 'Software' -Risk Medium -Reason "Detected install root for $($property.Name). NTFS permissions remain authoritative." -Source 'SoftwareDiscovery'
+                $reason = if ($IncludeDetectedSoftwareRoots) { "Explicit access to detected $($property.Name) install root. NTFS permissions remain authoritative." } else { "Detected install root for $($property.Name); denied by default because MCPs usually do not need to edit installed software." }
+                $entry = New-AccessMapEntry -Path $location -Category 'Software' -Risk Medium -Reason $reason -Approved ([bool]$IncludeDetectedSoftwareRoots) -Source 'SoftwareDiscovery'
                 if ($entry) { $entries.Add($entry) }
             }
         }
     }
 
-    if ($IncludeSensitiveConfigRoots) {
-        foreach ($config in @($ConfigurationLocations)) {
-            $directory = if ($config.kind -eq 'Directory') { $config.path } else { Split-Path -Parent $config.path }
-            if (-not $directory -or -not (Test-Path -LiteralPath $directory -PathType Container)) { continue }
-            $entry = New-AccessMapEntry -Path $directory -Category 'Configuration' -Risk High -Reason "Explicit access to $($config.product) configuration. This location may contain credentials." -Source 'UserOptIn'
-            if ($entry) { $entries.Add($entry) }
-        }
+    foreach ($config in @($ConfigurationLocations)) {
+        $directory = if ($config.kind -eq 'Directory') { $config.path } else { Split-Path -Parent $config.path }
+        if (-not $directory -or -not (Test-Path -LiteralPath $directory -PathType Container)) { continue }
+        $reason = if ($IncludeSensitiveConfigRoots) { "Explicit access to $($config.product) configuration. This location may contain credentials." } else { "Discovered $($config.product) configuration root; denied by default because it may contain credentials." }
+        $source = if ($IncludeSensitiveConfigRoots) { 'UserOptIn' } else { 'ConfigurationDiscovery' }
+        $entry = New-AccessMapEntry -Path $directory -Category 'Configuration' -Risk High -Reason $reason -Approved ([bool]$IncludeSensitiveConfigRoots) -Source $source
+        if ($entry) { $entries.Add($entry) }
     }
 
-    if ($IncludeExistingLogRoots) {
-        foreach ($log in @($ExistingLogLocations)) {
-            $directory = if (Test-Path -LiteralPath $log.path -PathType Container) { $log.path } else { Split-Path -Parent $log.path }
-            if (-not $directory) { continue }
-            $entry = New-AccessMapEntry -Path $directory -Category 'ExistingLog' -Risk High -Reason "Explicit access to existing $($log.product) logs; logs can contain sensitive values." -Source 'UserOptIn'
-            if ($entry) { $entries.Add($entry) }
-        }
+    foreach ($log in @($ExistingLogLocations)) {
+        $directory = if (Test-Path -LiteralPath $log.path -PathType Container) { $log.path } else { Split-Path -Parent $log.path }
+        if (-not $directory -or -not (Test-Path -LiteralPath $directory -PathType Container)) { continue }
+        $reason = if ($IncludeExistingLogRoots) { "Explicit access to existing $($log.product) logs; logs can contain sensitive values." } else { "Discovered existing $($log.product) log root; denied by default because logs can contain sensitive values." }
+        $source = if ($IncludeExistingLogRoots) { 'UserOptIn' } else { 'LogDiscovery' }
+        $entry = New-AccessMapEntry -Path $directory -Category 'ExistingLog' -Risk High -Reason $reason -Approved ([bool]$IncludeExistingLogRoots) -Source $source
+        if ($entry) { $entries.Add($entry) }
     }
 
     $deduped = [ordered]@{}
@@ -108,12 +109,23 @@ function Build-McpAccessMap {
         $key = $entry.path.TrimEnd('\', '/').ToLowerInvariant()
         if (-not $deduped.Contains($key)) {
             $deduped[$key] = $entry
-        } elseif ($entry.risk -eq 'High') {
-            $deduped[$key].risk = 'High'
+        } else {
+            if ($entry.risk -eq 'High') { $deduped[$key].risk = 'High' }
+            if ($entry.approved) { $deduped[$key].approved = $true }
+            if (-not $deduped[$key].reason.Contains($entry.reason)) { $deduped[$key].reason = "$($deduped[$key].reason) $($entry.reason)" }
         }
     }
 
-    $approvedRoots = @($deduped.Values | Where-Object { $_.approved -and $_.exists } | Select-Object -ExpandProperty path)
+    $approvedRoots = [System.Collections.Generic.List[string]]::new()
+    $approvedCandidates = @($deduped.Values | Where-Object { $_.approved -and $_.exists } | Select-Object -ExpandProperty path -Unique | Sort-Object Length)
+    foreach ($candidate in $approvedCandidates) {
+        $candidateBase = $candidate.TrimEnd('\', '/')
+        $covered = @($approvedRoots | Where-Object {
+            $parentBase = $_.TrimEnd('\', '/')
+            $candidateBase -eq $parentBase -or $candidateBase.StartsWith("$parentBase\", [StringComparison]::OrdinalIgnoreCase) -or $candidateBase.StartsWith("$parentBase/", [StringComparison]::OrdinalIgnoreCase)
+        }).Count -gt 0
+        if (-not $covered) { $approvedRoots.Add($candidate) }
+    }
     return [ordered]@{
         schemaVersion = 1
         generatedAt = (Get-Date).ToUniversalTime().ToString('o')

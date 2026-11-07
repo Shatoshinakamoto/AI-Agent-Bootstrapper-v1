@@ -33,7 +33,9 @@ Import-Module (Join-Path $root 'Modules\AIAgent.Common.psm1') -Force
 $temp = Join-Path ([IO.Path]::GetTempPath()) "ai-agent-tests-$([guid]::NewGuid().ToString('N'))"
 $agent = Join-Path $temp 'AI-Agent'
 $project = Join-Path $temp 'project'
-$null = New-Item -ItemType Directory -Path $agent, $project, (Join-Path $project '.git') -Force
+$externalConfigDirectory = Join-Path $temp 'external-config'
+$externalLogDirectory = Join-Path $temp 'external-logs'
+$null = New-Item -ItemType Directory -Path $agent, $project, (Join-Path $project '.git'), $externalConfigDirectory, $externalLogDirectory -Force
 Set-Content -LiteralPath (Join-Path $project 'package.json') -Value '{"name":"test-project"}' -Encoding utf8
 
 try {
@@ -61,6 +63,18 @@ try {
     Assert-True ($access.filesystemRoots -contains $agent) 'Access map includes AI-Agent workspace'
     Assert-True ($access.filesystemRoots -contains $project) 'Access map includes approved project'
     Assert-True (-not @($access.filesystemRoots | Where-Object { $_ -match '^[A-Za-z]:[\\/]?$' }).Count) 'Access map excludes whole drives by default'
+
+    $configCandidate = [pscustomobject]@{ product = 'Example'; path = (Join-Path $externalConfigDirectory 'settings.json'); kind = 'File' }
+    $logCandidate = [pscustomobject]@{ product = 'Example'; path = (Join-Path $externalLogDirectory 'example.log') }
+    Set-Content -LiteralPath $configCandidate.path -Value '{}' -Encoding utf8
+    Set-Content -LiteralPath $logCandidate.path -Value 'test' -Encoding utf8
+    $candidateMap = Build-McpAccessMap -AIAgentRoot $agent -Environment $environment -ConfigurationLocations @($configCandidate) -ExistingLogLocations @($logCandidate)
+    $configEntry = $candidateMap.entries | Where-Object category -eq 'Configuration' | Select-Object -First 1
+    $logEntry = $candidateMap.entries | Where-Object category -eq 'ExistingLog' | Select-Object -First 1
+    Assert-True ($configEntry -and -not $configEntry.approved) 'Discovered sensitive configuration is recorded but denied by default'
+    Assert-True ($logEntry -and -not $logEntry.approved) 'Discovered existing log is recorded but denied by default'
+    Assert-True (-not ($candidateMap.filesystemRoots -contains $externalConfigDirectory)) 'Denied configuration root is not passed to Filesystem MCP'
+    Assert-True (-not ($candidateMap.filesystemRoots -contains $externalLogDirectory)) 'Denied log root is not passed to Filesystem MCP'
 
     $generated = New-HermesMcpConfig -AIAgentRoot $agent -PackageCatalogPath (Join-Path $root 'Config\mcp-packages.json') -AccessMap $access -Environment $environment -ProjectRoots @($project)
     Assert-True (Test-Path -LiteralPath $generated.jsonPath) 'Hermes JSON merge fragment is generated'

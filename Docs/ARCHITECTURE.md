@@ -81,7 +81,7 @@ Hermes configuration remains owned by Hermes. The bootstrapper generates a JSON 
 - explicitly approved project roots (medium risk),
 - additional, config, log, user, software, and whole-drive roots (high risk).
 
-Only existing and approved entries become Filesystem MCP command arguments. Discovery does not equal authorization. In interactive mode, discovered projects are shown for selection; in noninteractive mode, only explicit `-ProjectRoot` values are approved.
+Discovered sensitive software/config/log/user locations remain visible as `approved: false` review candidates. Only existing and approved entries become Filesystem MCP command arguments. Discovery does not equal authorization. In interactive mode, discovered projects are shown for selection; in noninteractive mode, only explicit `-ProjectRoot` values are approved.
 
 The map is not a universal sandbox. Dedicated Windows, Git, Docker, and Playwright servers retain their own capabilities.
 
