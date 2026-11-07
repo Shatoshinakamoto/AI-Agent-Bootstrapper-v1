@@ -1,0 +1,248 @@
+# Troubleshooting
+
+Start with:
+
+- `$AIAgentRoot\Config\SetupSummary.md`
+- `$AIAgentRoot\Logs\Bootstrap\bootstrap-*.log`
+- `$AIAgentRoot\Logs\Validation\validation-latest.json`
+- `$AIAgentRoot\Config\environment.json`
+- `$AIAgentRoot\Config\mcp-launch-modes.json`
+
+Do not publish these files without reviewing paths, user/computer names, logs, and tool output.
+
+## Bootstrap will not start
+
+### “PowerShell 7.2+ required”
+
+Open `pwsh`, not `powershell.exe`:
+
+```powershell
+$PSVersionTable
+winget install --id Microsoft.PowerShell --exact
+```
+
+### Execution policy blocks scripts
+
+Use a process-scoped exception after reviewing the source:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\Bootstrap.ps1
+```
+
+Do not weaken machine policy if it is centrally managed.
+
+### Root is unsafe or invalid
+
+The bootstrapper rejects drive roots, files, unavailable drives, Windows, Program Files, and ProgramData. Use a nested path on an available local drive:
+
+```powershell
+.\Bootstrap.ps1 -AIAgentRoot E:\AI-Agent
+```
+
+## Winget problems
+
+Verify App Installer and sources:
+
+```powershell
+winget --info
+winget source list
+winget source update
+```
+
+If a package is installed through Chocolatey, Scoop, MSI, ZIP, or manually, make sure its executable is on PATH or in a known install location. Reopen PowerShell after installer PATH changes and rerun with `-SkipInstall`.
+
+If organizational policy blocks Winget, install approved equivalents manually, then rerun discovery.
+
+## Version remains old after installation
+
+A different executable may appear earlier on PATH:
+
+```powershell
+Get-Command git,node,python,pwsh,uv -All | Format-Table CommandType,Name,Version,Source
+$env:Path -split ';'
+```
+
+Remove stale aliases only after identifying their owner. Python's Microsoft Store execution aliases can shadow a real interpreter; manage them in Windows “App execution aliases” or call the Python launcher explicitly.
+
+## Docker CLI exists but engine is unavailable
+
+```powershell
+docker context ls
+docker version
+docker info
+wsl --status
+wsl --list --verbose
+```
+
+Launch Docker Desktop and complete first run. Check whether the expected Docker context is active and whether WSL/Hyper-V is enabled by policy. Do not enable privileged settings or insecure daemon TCP endpoints as a shortcut.
+
+## npm MCP install fails
+
+Check versions and proxy/registry policy:
+
+```powershell
+node --version
+npm --version
+npm config get registry
+npm config get proxy
+```
+
+Current catalog requirements include Node 24+ for Memory MCP. Remove an incomplete managed package folder only after stopping Hermes, then rerun:
+
+```powershell
+Remove-Item "$AIAgentRoot\MCP\Packages\npm" -Recurse -Force
+.\Bootstrap.ps1 -AIAgentRoot $AIAgentRoot -SkipInstall
+```
+
+The generated config may use a pinned `npx` fallback if local install is unavailable. This downloads on first launch and is less predictable; restore the local install for production use.
+
+## uv/Python MCP install fails
+
+```powershell
+uv --version
+uv python list
+uv tool list
+```
+
+Windows MCP currently requires Python 3.14+. The installer asks uv to use Python 3.14. If policy blocks uv-managed Python downloads, install an approved Python 3.14 distribution and make it discoverable.
+
+Managed uv state is under:
+
+- `$AIAgentRoot\MCP\Packages\uv-tools`
+- `$AIAgentRoot\MCP\bin`
+
+Do not delete those directories while Hermes MCP processes are running.
+
+## Hermes config merge fails
+
+### Multiple config files
+
+Specify the exact target:
+
+```powershell
+& "$AIAgentRoot\Hermes\Merge-HermesConfig.ps1" `
+  -AIAgentRoot $AIAgentRoot `
+  -HermesConfigPath 'C:\Users\me\AppData\Local\hermes\config.yaml' `
+  -DryRun
+```
+
+### Invalid YAML
+
+The helper refuses malformed YAML and does not write a target. Validate/fix the existing file or restore a known-good Hermes backup. Do not replace it blindly with the generated fragment because unrelated provider/profile settings would be lost.
+
+### PyYAML/uv download blocked
+
+The merge helper runs pinned `PyYAML` through uv. If external package access is prohibited, use an approved internal mirror or manually merge the human-readable `Config\hermes-mcp.yaml`. Preserve unrelated keys and create a backup first.
+
+### Restore a backup
+
+Stop Hermes, inspect backup timestamps/hashes, then:
+
+```powershell
+Copy-Item "$AIAgentRoot\Backups\Hermes\config.<timestamp>.<hash>.yaml" `
+  -Destination '<actual Hermes config path>' `
+  -Force
+```
+
+## `hermes mcp test` fails
+
+Test one server and inspect full output:
+
+```powershell
+hermes mcp test filesystem
+Get-Content "$AIAgentRoot\Config\mcp-launch-modes.json"
+```
+
+Common causes:
+
+| Server | Common cause | Action |
+|---|---|---|
+| Windows | Python <3.14, first uv startup, desktop/session policy | Verify managed executable and run in an interactive Windows session |
+| Filesystem | Missing root, Node too old, malformed path | Inspect `access-map.json`; reconnect drive; verify Node |
+| Git | Repository unavailable or Git missing | Verify path, `.git`, and `git --version` |
+| Docker | Desktop/daemon not running | Complete Docker first run and run `docker info` |
+| Playwright | Browser missing or user-interface session unavailable | Run `Install-PlaywrightBrowser.ps1`; keep isolated mode |
+| Microsoft Learn | Proxy/TLS/network policy | Verify HTTPS access without disabling TLS verification |
+| Memory | Node <24 or path permissions | Verify Node and write access to `MCP\Memory` |
+
+After changing config, restart Hermes Desktop or run `/reload-mcp`.
+
+## Filesystem server cannot see a project
+
+Discovery does not grant access automatically. Confirm the root in:
+
+```powershell
+Get-Content "$AIAgentRoot\Config\access-map.json" -Raw | ConvertFrom-Json
+```
+
+Rerun with explicit approval:
+
+```powershell
+.\Bootstrap.ps1 -AIAgentRoot $AIAgentRoot -ProjectRoot D:\src\project -SkipInstall
+```
+
+Then merge config and reload MCP. Do not solve a narrow missing path by granting the entire drive.
+
+## Playwright cannot read/upload a file
+
+The server intentionally does not use `--allow-unrestricted-file-access`. Put test fixtures inside an approved workspace/project root and launch Hermes from the intended workspace context. Keep uploads non-sensitive. Avoid persistent profile or secrets-file options.
+
+## ProcMon not found
+
+Sysinternals Suite may be installed under a Winget package directory not yet on PATH. The helper searches common and bounded Winget locations. Confirm:
+
+```powershell
+Get-Command Procmon64.exe,Procmon.exe -ErrorAction SilentlyContinue
+Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Filter Procmon64.exe -Recurse -Depth 5
+```
+
+Reinstall the signed Microsoft Sysinternals Suite if missing.
+
+## Sysmon install/update fails
+
+Run from elevated PowerShell 7 and verify the binary/policy:
+
+```powershell
+Get-Command Sysmon64.exe,Sysmon.exe -ErrorAction SilentlyContinue
+[xml](Get-Content "$AIAgentRoot\Config\sysmonconfig.xml" -Raw) | Out-Null
+Get-Service Sysmon,Sysmon64 -ErrorAction SilentlyContinue
+```
+
+A schema-version error means the policy and installed Sysmon version differ. Use `sysmon64.exe -s` to inspect the supported schema and update the reviewed XML. Do not uninstall a monitored service without authorization.
+
+## PowerShell transcript hook causes host issues
+
+Disable and inspect the profile backup:
+
+```powershell
+& "$AIAgentRoot\Scripts\Disable-PowerShellTranscription.ps1"
+$PROFILE.CurrentUserAllHosts
+```
+
+The hook intentionally skips remoting server hosts and suppresses transcript startup errors, but specialized hosts may impose their own profile policy.
+
+## Project scan is slow
+
+Use explicit roots and disable common-folder scanning:
+
+```powershell
+.\Bootstrap.ps1 `
+  -AIAgentRoot D:\AI-Agent `
+  -ProjectRoot D:\src\project `
+  -SkipProjectScan
+```
+
+The scanner bounds depth, skips reparse points and heavy directories, and does not scan whole drives by default.
+
+## Rerun/clean recovery
+
+Prefer rerunning over deleting the workspace. If managed MCP package state is corrupt:
+
+1. Stop Hermes/Desktop.
+2. Back up `Config`, `Hermes`, `Workspace`, and any needed logs.
+3. Remove only the affected managed package subdirectory.
+4. Rerun with the same `$AIAgentRoot` and explicit project roots.
+5. Review/merge and retest.
+
+Never delete existing source repositories, external config directories, or logs based only on discovery output.

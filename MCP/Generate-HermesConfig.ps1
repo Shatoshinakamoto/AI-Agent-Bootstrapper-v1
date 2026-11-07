@@ -1,0 +1,224 @@
+#requires -Version 7.2
+
+Set-StrictMode -Version Latest
+
+function Get-EnvironmentSoftwareItem {
+    [CmdletBinding()]
+    param([object]$Environment, [Parameter(Mandatory)][string]$Name)
+    if (-not $Environment) { return $null }
+    $software = if ($Environment -is [System.Collections.IDictionary]) { $Environment['software'] } else { $Environment.software }
+    if (-not $software) { return $null }
+    if ($software -is [System.Collections.IDictionary]) { return $software[$Name] }
+    return $software.PSObject.Properties[$Name].Value
+}
+
+function New-PythonMcpLaunch {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$AIAgentRoot,
+        [Parameter(Mandatory)]$Package,
+        [Parameter(Mandatory)][string]$Name,
+        [object]$Environment,
+        [string[]]$AdditionalArguments = @()
+    )
+
+    $extension = if ($IsWindows) { '.exe' } else { '' }
+    $localExecutable = Join-Path $AIAgentRoot "MCP\bin\$($Package.executable)$extension"
+    if (Test-Path -LiteralPath $localExecutable -PathType Leaf) {
+        return [ordered]@{ command = $localExecutable; args = @($AdditionalArguments); launchMode = 'local-uv-tool' }
+    }
+    $uvxItem = Get-EnvironmentSoftwareItem -Environment $Environment -Name 'Uvx'
+    $uvx = if ($uvxItem -and $uvxItem.commandPath) { $uvxItem.commandPath } else { 'uvx' }
+    return [ordered]@{
+        command = $uvx
+        args = @("$($Package.package)==$($Package.version)") + @($AdditionalArguments)
+        launchMode = 'uvx-fallback'
+    }
+}
+
+function New-NodeMcpLaunch {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$AIAgentRoot,
+        [Parameter(Mandatory)]$Package,
+        [object]$Environment,
+        [string[]]$AdditionalArguments = @()
+    )
+
+    $localEntry = Join-Path (Join-Path $AIAgentRoot 'MCP\Packages\npm\node_modules') ($Package.entrypoint -replace '/', [IO.Path]::DirectorySeparatorChar)
+    $nodeItem = Get-EnvironmentSoftwareItem -Environment $Environment -Name 'Node'
+    if ((Test-Path -LiteralPath $localEntry -PathType Leaf) -and $nodeItem -and $nodeItem.commandPath) {
+        return [ordered]@{ command = $nodeItem.commandPath; args = @($localEntry) + @($AdditionalArguments); launchMode = 'local-npm' }
+    }
+    $npxItem = Get-EnvironmentSoftwareItem -Environment $Environment -Name 'Npx'
+    $npx = if ($npxItem -and $npxItem.commandPath) { $npxItem.commandPath } else { 'npx' }
+    return [ordered]@{
+        command = $npx
+        args = @('-y', "$($Package.package)@$($Package.version)") + @($AdditionalArguments)
+        launchMode = 'npx-fallback'
+    }
+}
+
+function ConvertTo-YamlScalar {
+    [CmdletBinding()]
+    param($Value)
+    if ($null -eq $Value) { return 'null' }
+    if ($Value -is [bool]) { return $Value.ToString().ToLowerInvariant() }
+    if ($Value -is [byte] -or $Value -is [int16] -or $Value -is [int32] -or $Value -is [int64] -or $Value -is [decimal] -or $Value -is [double] -or $Value -is [single]) { return [string]$Value }
+    return "'$( ([string]$Value) -replace "'", "''" )'"
+}
+
+function ConvertTo-SimpleYaml {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]$InputObject,
+        [int]$Indent = 0
+    )
+
+    $prefix = ' ' * $Indent
+    $lines = [System.Collections.Generic.List[string]]::new()
+    $isDictionary = $InputObject -is [System.Collections.IDictionary]
+    $properties = if ($isDictionary) {
+        @($InputObject.Keys | ForEach-Object { [pscustomobject]@{ Name = [string]$_; Value = $InputObject[$_] } })
+    } elseif ($InputObject -is [pscustomobject]) {
+        @($InputObject.PSObject.Properties | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Value = $_.Value } })
+    } else { @() }
+
+    if ($properties.Count -gt 0) {
+        foreach ($property in $properties) {
+            $value = $property.Value
+            $isMap = $value -is [System.Collections.IDictionary] -or $value -is [pscustomobject]
+            $isList = $value -is [System.Collections.IEnumerable] -and $value -isnot [string] -and -not $isMap
+            if ($isMap) {
+                $lines.Add("$prefix$($property.Name):")
+                foreach ($line in ConvertTo-SimpleYaml -InputObject $value -Indent ($Indent + 2)) { $lines.Add($line) }
+            } elseif ($isList) {
+                $array = @($value)
+                if ($array.Count -eq 0) { $lines.Add("$prefix$($property.Name): []") }
+                else {
+                    $lines.Add("$prefix$($property.Name):")
+                    foreach ($item in $array) {
+                        if ($item -is [System.Collections.IDictionary] -or $item -is [pscustomobject]) {
+                            $lines.Add("$(' ' * ($Indent + 2))-")
+                            foreach ($line in ConvertTo-SimpleYaml -InputObject $item -Indent ($Indent + 4)) { $lines.Add($line) }
+                        } else { $lines.Add("$(' ' * ($Indent + 2))- $(ConvertTo-YamlScalar $item)") }
+                    }
+                }
+            } else { $lines.Add("$prefix$($property.Name): $(ConvertTo-YamlScalar $value)") }
+        }
+        return @($lines)
+    }
+    return @("$prefix$(ConvertTo-YamlScalar $InputObject)")
+}
+
+function New-HermesMcpConfig {
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [Parameter(Mandatory)][string]$AIAgentRoot,
+        [Parameter(Mandatory)][string]$PackageCatalogPath,
+        [Parameter(Mandatory)]$AccessMap,
+        [object]$Environment,
+        [string[]]$ProjectRoots = @(),
+        [switch]$ConstrainGitToPrimaryProject
+    )
+
+    $catalog = Read-JsonFile -Path $PackageCatalogPath
+    if (-not $catalog) { throw "MCP catalog could not be read: $PackageCatalogPath" }
+    $roots = @($AccessMap.filesystemRoots | Where-Object { $_ } | Select-Object -Unique)
+    if ($roots.Count -eq 0) { $roots = @($AIAgentRoot) }
+
+    $windowsLaunch = New-PythonMcpLaunch -AIAgentRoot $AIAgentRoot -Package $catalog.packages.windows -Name 'windows' -Environment $Environment -AdditionalArguments @('serve')
+    $gitArgs = @()
+    if ($ConstrainGitToPrimaryProject -and $ProjectRoots.Count -eq 1) { $gitArgs = @('--repository', $ProjectRoots[0]) }
+    $gitLaunch = New-PythonMcpLaunch -AIAgentRoot $AIAgentRoot -Package $catalog.packages.git -Name 'git' -Environment $Environment -AdditionalArguments $gitArgs
+    $dockerLaunch = New-PythonMcpLaunch -AIAgentRoot $AIAgentRoot -Package $catalog.packages.docker -Name 'docker' -Environment $Environment
+    $filesystemLaunch = New-NodeMcpLaunch -AIAgentRoot $AIAgentRoot -Package $catalog.packages.filesystem -Environment $Environment -AdditionalArguments $roots
+    $playwrightLaunch = New-NodeMcpLaunch -AIAgentRoot $AIAgentRoot -Package $catalog.packages.playwright -Environment $Environment -AdditionalArguments @(
+        '--browser', 'msedge', '--isolated', '--output-dir', (Join-Path $AIAgentRoot 'Logs\Playwright'),
+        '--file-paths', 'absolute', '--redact-url-params', 'access_token,token,code,key,sig'
+    )
+    $memoryLaunch = New-NodeMcpLaunch -AIAgentRoot $AIAgentRoot -Package $catalog.packages.memory -Environment $Environment
+
+    $servers = [ordered]@{
+        windows = [ordered]@{
+            command = $windowsLaunch.command
+            args = @($windowsLaunch.args)
+            env = [ordered]@{ ANONYMIZED_TELEMETRY = 'false'; WINDOWS_MCP_CONTROL_POLICY = 'balanced' }
+            enabled = $true
+            trust = 'untrusted'
+            connect_timeout = 180
+            timeout = 300
+        }
+        filesystem = [ordered]@{
+            command = $filesystemLaunch.command
+            args = @($filesystemLaunch.args)
+            enabled = $true
+            trust = 'untrusted'
+            connect_timeout = 120
+            timeout = 180
+        }
+        git = [ordered]@{
+            command = $gitLaunch.command
+            args = @($gitLaunch.args)
+            enabled = $true
+            trust = 'untrusted'
+            connect_timeout = 120
+            timeout = 180
+        }
+        docker = [ordered]@{
+            command = $dockerLaunch.command
+            args = @($dockerLaunch.args)
+            enabled = $true
+            trust = 'untrusted'
+            connect_timeout = 120
+            timeout = 300
+        }
+        playwright = [ordered]@{
+            command = $playwrightLaunch.command
+            args = @($playwrightLaunch.args)
+            enabled = $true
+            trust = 'untrusted'
+            connect_timeout = 180
+            timeout = 300
+        }
+        'microsoft-learn' = [ordered]@{
+            url = $catalog.packages.learn.url
+            enabled = $true
+            trust = 'untrusted'
+            connect_timeout = 60
+            timeout = 120
+            tools = [ordered]@{ prompts = $false; resources = $false }
+        }
+        memory = [ordered]@{
+            command = $memoryLaunch.command
+            args = @($memoryLaunch.args)
+            env = [ordered]@{ MEMORY_FILE_PATH = (Join-Path $AIAgentRoot 'MCP\Memory\memory.jsonl') }
+            enabled = $true
+            trust = 'untrusted'
+            connect_timeout = 120
+            timeout = 180
+            tools = [ordered]@{ prompts = $false; resources = $true }
+        }
+    }
+    if ($env:DOCKER_HOST) { $servers['docker']['env'] = [ordered]@{ DOCKER_HOST = $env:DOCKER_HOST } }
+
+    $config = [ordered]@{
+        mcp = [ordered]@{ discovery_concurrency = 3 }
+        mcp_servers = $servers
+    }
+    $jsonPath = Join-Path $AIAgentRoot 'Config\hermes-mcp.json'
+    $yamlPath = Join-Path $AIAgentRoot 'Config\hermes-mcp.yaml'
+    if ($PSCmdlet.ShouldProcess($yamlPath, 'Generate pinned Hermes MCP configuration')) {
+        Save-JsonFile -InputObject $config -Path $jsonPath -Depth 30
+        $yaml = (ConvertTo-SimpleYaml -InputObject $config) -join "`n"
+        Set-Content -LiteralPath $yamlPath -Value "$yaml`n" -Encoding utf8
+        $launchModes = [ordered]@{
+            windows = $windowsLaunch.launchMode; filesystem = $filesystemLaunch.launchMode
+            git = $gitLaunch.launchMode; docker = $dockerLaunch.launchMode
+            playwright = $playwrightLaunch.launchMode; memory = $memoryLaunch.launchMode
+            'microsoft-learn' = 'remote-http'
+        }
+        Save-JsonFile -InputObject $launchModes -Path (Join-Path $AIAgentRoot 'Config\mcp-launch-modes.json')
+    }
+    return [pscustomobject]@{ config = $config; yamlPath = $yamlPath; jsonPath = $jsonPath; servers = @($servers.Keys) }
+}

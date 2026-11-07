@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Conservative starter config for AI-Agent Bootstrapper.
+  Review before installation. Sysmon writes to:
+  Microsoft-Windows-Sysmon/Operational
+-->
+<Sysmon schemaversion="4.90">
+  <HashAlgorithms>sha256</HashAlgorithms>
+  <CheckRevocation />
+  <EventFiltering>
+    <!-- Empty exclude rules record all events of these selected types. -->
+    <ProcessCreate onmatch="exclude" />
+    <ProcessTerminate onmatch="exclude" />
+    <NetworkConnect onmatch="exclude" />
+    <DnsQuery onmatch="exclude" />
+
+    <!-- File creation is limited to the generated AI-Agent workspace. -->
+    <FileCreate onmatch="include">
+      <TargetFilename condition="begin with">{{AI_AGENT_ROOT}}</TargetFilename>
+    </FileCreate>
+  </EventFiltering>
+</Sysmon>

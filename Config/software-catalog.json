@@ -1,0 +1,217 @@
+{
+  "schemaVersion": 1,
+  "updated": "2026-11-07",
+  "software": [
+    {
+      "key": "Git",
+      "displayName": "Git for Windows",
+      "commands": [
+        "git.exe",
+        "git"
+      ],
+      "wingetId": "Git.Git",
+      "minimumVersion": "2.40.0",
+      "required": true,
+      "restartLikely": false,
+      "registryPatterns": [
+        "Git"
+      ]
+    },
+    {
+      "key": "PowerShell",
+      "displayName": "PowerShell 7",
+      "commands": [
+        "pwsh.exe",
+        "pwsh"
+      ],
+      "wingetId": "Microsoft.PowerShell",
+      "minimumVersion": "7.4.0",
+      "required": true,
+      "restartLikely": false,
+      "registryPatterns": [
+        "PowerShell 7"
+      ]
+    },
+    {
+      "key": "Python",
+      "displayName": "Python 3.14",
+      "commands": [
+        "python.exe",
+        "python",
+        "py.exe",
+        "py"
+      ],
+      "wingetId": "Python.Python.3.14",
+      "minimumVersion": "3.14.0",
+      "required": true,
+      "restartLikely": false,
+      "registryPatterns": [
+        "Python 3.14"
+      ]
+    },
+    {
+      "key": "Node",
+      "displayName": "Node.js LTS",
+      "commands": [
+        "node.exe",
+        "node"
+      ],
+      "wingetId": "OpenJS.NodeJS.LTS",
+      "minimumVersion": "24.0.0",
+      "required": true,
+      "restartLikely": false,
+      "registryPatterns": [
+        "Node.js"
+      ]
+    },
+    {
+      "key": "Npm",
+      "displayName": "npm",
+      "commands": [
+        "npm.cmd",
+        "npm"
+      ],
+      "wingetId": null,
+      "minimumVersion": "10.0.0",
+      "required": true,
+      "restartLikely": false,
+      "registryPatterns": []
+    },
+    {
+      "key": "Npx",
+      "displayName": "npx",
+      "commands": [
+        "npx.cmd",
+        "npx"
+      ],
+      "wingetId": null,
+      "minimumVersion": "10.0.0",
+      "required": true,
+      "restartLikely": false,
+      "registryPatterns": []
+    },
+    {
+      "key": "Docker",
+      "displayName": "Docker Desktop",
+      "commands": [
+        "docker.exe",
+        "docker"
+      ],
+      "wingetId": "Docker.DockerDesktop",
+      "minimumVersion": "27.0.0",
+      "required": true,
+      "restartLikely": true,
+      "registryPatterns": [
+        "Docker Desktop"
+      ]
+    },
+    {
+      "key": "Wireshark",
+      "displayName": "Wireshark",
+      "commands": [
+        "wireshark.exe",
+        "wireshark",
+        "tshark.exe",
+        "tshark"
+      ],
+      "wingetId": "WiresharkFoundation.Wireshark",
+      "minimumVersion": "4.2.0",
+      "required": false,
+      "restartLikely": true,
+      "registryPatterns": [
+        "Wireshark"
+      ]
+    },
+    {
+      "key": "Npcap",
+      "displayName": "Npcap packet capture driver",
+      "commands": [
+        "NpcapHelper.exe",
+        "NPFInstall.exe"
+      ],
+      "wingetId": null,
+      "minimumVersion": null,
+      "required": false,
+      "restartLikely": true,
+      "registryPatterns": [
+        "Npcap"
+      ]
+    },
+    {
+      "key": "Sysinternals",
+      "displayName": "Microsoft Sysinternals Suite",
+      "commands": [
+        "procmon64.exe",
+        "procmon.exe",
+        "procexp64.exe",
+        "procexp.exe"
+      ],
+      "wingetId": "Microsoft.Sysinternals.Suite",
+      "minimumVersion": null,
+      "required": true,
+      "restartLikely": false,
+      "registryPatterns": [
+        "Sysinternals"
+      ]
+    },
+    {
+      "key": "Uv",
+      "displayName": "Astral uv",
+      "commands": [
+        "uv.exe",
+        "uv"
+      ],
+      "wingetId": "astral-sh.uv",
+      "minimumVersion": "0.9.0",
+      "required": true,
+      "restartLikely": false,
+      "registryPatterns": [
+        "uv"
+      ]
+    },
+    {
+      "key": "Uvx",
+      "displayName": "Astral uvx",
+      "commands": [
+        "uvx.exe",
+        "uvx"
+      ],
+      "wingetId": null,
+      "minimumVersion": "0.9.0",
+      "required": true,
+      "restartLikely": false,
+      "registryPatterns": []
+    },
+    {
+      "key": "Hermes",
+      "displayName": "Hermes Agent / Desktop",
+      "commands": [
+        "hermes.exe",
+        "hermes.cmd",
+        "hermes"
+      ],
+      "wingetId": null,
+      "minimumVersion": null,
+      "required": false,
+      "restartLikely": false,
+      "registryPatterns": [
+        "Hermes"
+      ]
+    },
+    {
+      "key": "Sysmon",
+      "displayName": "Sysmon",
+      "commands": [
+        "sysmon64.exe",
+        "sysmon.exe"
+      ],
+      "wingetId": null,
+      "minimumVersion": null,
+      "required": false,
+      "restartLikely": false,
+      "registryPatterns": [
+        "Sysmon"
+      ]
+    }
+  ]
+}

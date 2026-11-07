@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "updated": "2026-11-07",
+  "packages": {
+    "windows": {
+      "ecosystem": "pypi",
+      "package": "windows-mcp",
+      "version": "0.8.8",
+      "executable": "windows-mcp",
+      "source": "https://github.com/CursorTouch/Windows-MCP",
+      "requiresPython": ">=3.14"
+    },
+    "filesystem": {
+      "ecosystem": "npm",
+      "package": "@modelcontextprotocol/server-filesystem",
+      "version": "2.2.0",
+      "entrypoint": "@modelcontextprotocol/server-filesystem/dist/index.js",
+      "source": "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem"
+    },
+    "git": {
+      "ecosystem": "pypi",
+      "package": "mcp-server-git",
+      "version": "2026.11.4",
+      "executable": "mcp-server-git",
+      "source": "https://github.com/modelcontextprotocol/servers/tree/main/src/git",
+      "requiresPython": ">=3.10"
+    },
+    "docker": {
+      "ecosystem": "pypi",
+      "package": "mcp-server-docker",
+      "version": "0.3.0",
+      "executable": "mcp-server-docker",
+      "source": "https://github.com/ckreiling/mcp-server-docker",
+      "requiresPython": ">=3.12"
+    },
+    "playwright": {
+      "ecosystem": "npm",
+      "package": "@playwright/mcp",
+      "version": "0.0.84",
+      "entrypoint": "@playwright/mcp/cli.js",
+      "source": "https://github.com/microsoft/playwright-mcp"
+    },
+    "learn": {
+      "ecosystem": "http",
+      "url": "https://learn.microsoft.com/api/mcp",
+      "source": "https://github.com/MicrosoftDocs/mcp"
+    },
+    "memory": {
+      "ecosystem": "npm",
+      "package": "@modelcontextprotocol/server-memory",
+      "version": "2.1.0",
+      "entrypoint": "@modelcontextprotocol/server-memory/dist/index.js",
+      "source": "https://github.com/modelcontextprotocol/servers/tree/main/src/memory",
+      "requiresNode": ">=24"
+    },
+    "yaml": {
+      "ecosystem": "pypi",
+      "package": "PyYAML",
+      "version": "6.0.3",
+      "source": "https://pypi.org/project/PyYAML/"
+    }
+  }
+}
