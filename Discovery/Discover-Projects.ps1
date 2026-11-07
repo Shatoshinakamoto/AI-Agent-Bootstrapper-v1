@@ -8,9 +8,9 @@ function Get-DefaultProjectScanRoots {
 
     $names = @('Projects', 'Repos', 'Repositories', 'Development', 'Dev', 'Code', 'src')
     $results = [System.Collections.Generic.List[string]]::new()
-    $home = [Environment]::GetFolderPath('UserProfile')
+    $userProfilePath = [Environment]::GetFolderPath('UserProfile')
     foreach ($name in $names) {
-        $candidate = Join-Path $home $name
+        $candidate = Join-Path $userProfilePath $name
         if (Test-Path -LiteralPath $candidate -PathType Container -ErrorAction SilentlyContinue) { $results.Add((Expand-NormalizedPath $candidate)) }
     }
 

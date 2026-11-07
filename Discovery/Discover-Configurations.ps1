@@ -29,18 +29,18 @@ function Get-ConfigurationLocations {
     param([string]$HermesConfigPath)
 
     $items = [System.Collections.Generic.List[object]]::new()
-    $home = [Environment]::GetFolderPath('UserProfile')
+    $userProfilePath = [Environment]::GetFolderPath('UserProfile')
     $documents = [Environment]::GetFolderPath('MyDocuments')
 
-    Add-ConfigurationCandidate -List $items -Product 'Git' -Path (Join-Path $home '.gitconfig') -Risk Medium -Notes 'May contain identity, URL rewrites, and credential-helper settings.'
-    Add-ConfigurationCandidate -List $items -Product 'Git' -Path (Join-Path $home '.config\git') -Risk Medium
+    Add-ConfigurationCandidate -List $items -Product 'Git' -Path (Join-Path $userProfilePath '.gitconfig') -Risk Medium -Notes 'May contain identity, URL rewrites, and credential-helper settings.'
+    Add-ConfigurationCandidate -List $items -Product 'Git' -Path (Join-Path $userProfilePath '.config\git') -Risk Medium
     if ($IsWindows -and $env:ProgramFiles) { Add-ConfigurationCandidate -List $items -Product 'Git' -Path (Join-Path $env:ProgramFiles 'Git\etc\gitconfig') -Risk Medium -Notes 'System Git configuration.' }
-    Add-ConfigurationCandidate -List $items -Product 'Docker' -Path (Join-Path $home '.docker') -Risk High -Notes 'May contain registry authentication metadata. Never expose by default.'
+    Add-ConfigurationCandidate -List $items -Product 'Docker' -Path (Join-Path $userProfilePath '.docker') -Risk High -Notes 'May contain registry authentication metadata. Never expose by default.'
     if ($env:APPDATA) {
         Add-ConfigurationCandidate -List $items -Product 'Docker Desktop' -Path (Join-Path $env:APPDATA 'Docker\settings-store.json') -Risk High -Notes 'Docker Desktop settings can expose host paths and daemon policy.'
         Add-ConfigurationCandidate -List $items -Product 'Docker Desktop' -Path (Join-Path $env:APPDATA 'Docker\settings.json') -Risk High
     }
-    Add-ConfigurationCandidate -List $items -Product 'npm' -Path (Join-Path $home '.npmrc') -Risk High -Notes 'May contain registry access tokens.'
+    Add-ConfigurationCandidate -List $items -Product 'npm' -Path (Join-Path $userProfilePath '.npmrc') -Risk High -Notes 'May contain registry access tokens.'
     Add-ConfigurationCandidate -List $items -Product 'PowerShell' -Path (Join-Path $documents 'PowerShell') -Risk Medium
     Add-ConfigurationCandidate -List $items -Product 'Windows PowerShell' -Path (Join-Path $documents 'WindowsPowerShell') -Risk Medium
 
@@ -48,7 +48,7 @@ function Get-ConfigurationLocations {
     if ($HermesConfigPath) { $hermesCandidates.Add($HermesConfigPath) }
     if ($env:HERMES_HOME) { $hermesCandidates.Add((Join-Path $env:HERMES_HOME 'config.yaml')) }
     if ($env:LOCALAPPDATA) { $hermesCandidates.Add((Join-Path $env:LOCALAPPDATA 'hermes\config.yaml')) }
-    $hermesCandidates.Add((Join-Path $home '.hermes\config.yaml'))
+    $hermesCandidates.Add((Join-Path $userProfilePath '.hermes\config.yaml'))
     foreach ($candidate in $hermesCandidates) {
         Add-ConfigurationCandidate -List $items -Product 'Hermes' -Path $candidate -Risk High -Notes 'The adjacent .env can contain model-provider secrets; only the exact YAML is discovered.'
     }
@@ -72,8 +72,8 @@ function Find-HermesConfigPath {
     if ($found.Count -eq 1) { return $found[0] }
     if ($found.Count -gt 1) { return $null }
 
-    $home = [Environment]::GetFolderPath('UserProfile')
+    $userProfilePath = [Environment]::GetFolderPath('UserProfile')
     if ($env:HERMES_HOME) { return Join-Path $env:HERMES_HOME 'config.yaml' }
     if ($IsWindows -and $env:LOCALAPPDATA) { return Join-Path $env:LOCALAPPDATA 'hermes\config.yaml' }
-    return Join-Path $home '.hermes\config.yaml'
+    return Join-Path $userProfilePath '.hermes\config.yaml'
 }

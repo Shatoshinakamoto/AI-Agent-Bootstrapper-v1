@@ -87,6 +87,19 @@ def test_registry_discovery_guards_optional_values_under_strict_mode() -> None:
     assert "$properties['WindowsInstaller']" in source
 
 
+def test_powershell_does_not_assign_read_only_automatic_variables() -> None:
+    assignment = re.compile(
+        r"(?i)(?<![\w:])\$(home|host|pid|pwd|pshome|executioncontext|shellid|psversiontable)"
+        r"\s*(?:[+\-*/%]?=(?!=)|\+\+|--)"
+    )
+    violations: list[str] = []
+    for path in sorted((*ROOT.rglob("*.ps1"), *ROOT.rglob("*.psm1"))):
+        for line_number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
+            if assignment.search(line):
+                violations.append(f"{path.relative_to(ROOT)}:{line_number}: {line.strip()}")
+    assert not violations, "Assignments to read-only automatic variables:\n" + "\n".join(violations)
+
+
 def test_generated_config_code_mentions_all_required_servers_and_safety_flags() -> None:
     source = (ROOT / "MCP/Generate-HermesConfig.ps1").read_text(encoding="utf-8")
     for name in ("windows", "filesystem", "git", "docker", "playwright", "microsoft-learn", "memory"):

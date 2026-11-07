@@ -25,12 +25,12 @@ function Get-ExistingLogLocations {
         Add-LogPath 'Docker Desktop' (Join-Path $env:ProgramData 'DockerDesktop\service.txt') 'High' 'Docker Desktop service diagnostics.'
     }
 
-    $home = [Environment]::GetFolderPath('UserProfile')
+    $userProfilePath = [Environment]::GetFolderPath('UserProfile')
     $documents = [Environment]::GetFolderPath('MyDocuments')
-    foreach ($path in @((Join-Path $documents 'Wireshark'), (Join-Path $documents 'Captures'), (Join-Path $home 'Captures'))) {
+    foreach ($path in @((Join-Path $documents 'Wireshark'), (Join-Path $documents 'Captures'), (Join-Path $userProfilePath 'Captures'))) {
         Add-LogPath 'Wireshark captures' $path 'High' 'Packet captures may contain credentials, payloads, and personal data.'
     }
-    foreach ($path in @((Join-Path $documents 'ProcMon'), (Join-Path $home 'ProcMon'))) {
+    foreach ($path in @((Join-Path $documents 'ProcMon'), (Join-Path $userProfilePath 'ProcMon'))) {
         Add-LogPath 'ProcMon' $path 'High' 'ProcMon traces contain file, registry, process, and network metadata.'
     }
     if ($IsWindows -and $env:SystemRoot) {

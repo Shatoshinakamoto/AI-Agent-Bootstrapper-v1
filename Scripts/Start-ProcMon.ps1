@@ -21,13 +21,13 @@ $retentionCutoff = (Get-Date).ToUniversalTime().AddDays(-$RetentionDays)
 Get-ChildItem -LiteralPath $outputDirectory -Filter '*.pml' -File -ErrorAction SilentlyContinue |
     Where-Object { $_.LastWriteTimeUtc -lt $retentionCutoff } |
     Remove-Item -Force -ErrorAction SilentlyContinue
-$args = @('/AcceptEula', '/Quiet', '/Minimized', '/BackingFile', $OutputPath)
+$procMonArguments = @('/AcceptEula', '/Quiet', '/Minimized', '/BackingFile', $OutputPath)
 if ($FilterFile) {
     if (-not (Test-Path -LiteralPath $FilterFile -PathType Leaf)) { throw "ProcMon filter not found: $FilterFile" }
-    $args += @('/LoadConfig', $FilterFile)
+    $procMonArguments += @('/LoadConfig', $FilterFile)
 }
 if ($PSCmdlet.ShouldProcess($OutputPath, 'Start ProcMon capture')) {
-    & $ProcMonPath @args
+    & $ProcMonPath @procMonArguments
     if ($LASTEXITCODE -notin @(0, $null)) { throw "ProcMon exited with code $LASTEXITCODE" }
     Write-Host "ProcMon is capturing to $OutputPath" -ForegroundColor Green
     Write-Host "Stop with: $root\Scripts\Stop-ProcMon.ps1" -ForegroundColor Cyan
