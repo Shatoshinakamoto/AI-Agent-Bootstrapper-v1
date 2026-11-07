@@ -64,6 +64,11 @@ try {
         }
         Assert-True ($sparseRecords.Count -eq 3) 'Sparse uninstall records are read without optional registry values'
         Assert-True (@($sparseRecords | Where-Object { $_.WindowsInstaller -eq $false -and $null -eq $_.DisplayVersion }).Count -eq 3) 'Missing uninstall values receive safe defaults under strict mode'
+
+        $knownHermesCandidates = @(Get-KnownExecutableCandidates -SoftwareKey 'Hermes')
+        Assert-True ($knownHermesCandidates.Count -gt 0) 'Known executable discovery reads the user profile without overwriting HOME'
+        $defaultProjectRoots = @(Get-DefaultProjectScanRoots)
+        Assert-True ($defaultProjectRoots -is [array]) 'Default project discovery reads the user profile without overwriting HOME'
     }
 
     $projects = @(Get-ProjectInventory -ProjectRoot @($project) -ScanRoot @() -MaxDepth 2)

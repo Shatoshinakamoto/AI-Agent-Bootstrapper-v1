@@ -123,7 +123,7 @@ function Get-KnownExecutableCandidates {
     param([Parameter(Mandatory)][string]$SoftwareKey)
 
     if (-not $IsWindows) { return @() }
-    $home = [Environment]::GetFolderPath('UserProfile')
+    $userProfilePath = [Environment]::GetFolderPath('UserProfile')
     $localPrograms = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'Programs' } else { $null }
     $candidates = switch ($SoftwareKey) {
         'Git' { @((Join-Path $env:ProgramFiles 'Git\cmd\git.exe'), (Join-Path $env:ProgramFiles 'Git\bin\git.exe')) }
@@ -137,12 +137,12 @@ function Get-KnownExecutableCandidates {
         ) }
         'PyLauncher' { @((Join-Path $env:SystemRoot 'py.exe'), (Join-Path $env:WINDIR 'py.exe')) }
         'PowerShell' { @((Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe')) }
-        'Uv' { @((Join-Path $home '.local\bin\uv.exe'), (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\uv.exe')) }
-        'Uvx' { @((Join-Path $home '.local\bin\uvx.exe'), (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\uvx.exe')) }
+        'Uv' { @((Join-Path $userProfilePath '.local\bin\uv.exe'), (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\uv.exe')) }
+        'Uvx' { @((Join-Path $userProfilePath '.local\bin\uvx.exe'), (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\uvx.exe')) }
         'Wireshark' { @((Join-Path $env:ProgramFiles 'Wireshark\Wireshark.exe')) }
         'Npcap' { @((Join-Path $env:SystemRoot 'System32\Npcap\NpcapHelper.exe'), (Join-Path $env:SystemRoot 'System32\Npcap\NPFInstall.exe')) }
         'Sysinternals' { @((Join-Path $env:ProgramFiles 'Sysinternals Suite\Procmon64.exe'), (Join-Path $env:ProgramFiles 'Sysinternals\Procmon64.exe')) }
-        'Hermes' { @((Join-Path $env:LOCALAPPDATA 'hermes\bin\hermes.exe'), (Join-Path $env:LOCALAPPDATA 'hermes\hermes.exe'), (Join-Path $home '.local\bin\hermes.exe')) }
+        'Hermes' { @((Join-Path $env:LOCALAPPDATA 'hermes\bin\hermes.exe'), (Join-Path $env:LOCALAPPDATA 'hermes\hermes.exe'), (Join-Path $userProfilePath '.local\bin\hermes.exe')) }
         default { @() }
     }
     return @($candidates | Where-Object { $_ })

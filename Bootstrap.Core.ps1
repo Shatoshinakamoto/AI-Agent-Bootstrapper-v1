@@ -103,11 +103,11 @@ function Select-AIAgentRoot {
 function Get-CommonProjectScanRoots {
     [CmdletBinding()]
     param()
-    $home = [Environment]::GetFolderPath('UserProfile')
+    $userProfilePath = [Environment]::GetFolderPath('UserProfile')
     $documents = [Environment]::GetFolderPath('MyDocuments')
     $candidates = @(
-        (Join-Path $home 'source'), (Join-Path $home 'src'), (Join-Path $home 'repos'),
-        (Join-Path $home 'Projects'), (Join-Path $home 'Documents\GitHub'), $documents
+        (Join-Path $userProfilePath 'source'), (Join-Path $userProfilePath 'src'), (Join-Path $userProfilePath 'repos'),
+        (Join-Path $userProfilePath 'Projects'), (Join-Path $userProfilePath 'Documents\GitHub'), $documents
     ) + @(Get-DefaultProjectScanRoots)
     return @($candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container -ErrorAction SilentlyContinue) } | Select-Object -Unique)
 }
