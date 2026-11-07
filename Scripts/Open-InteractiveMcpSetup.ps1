@@ -9,6 +9,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Runtime.Common.ps1')
 $root = Get-AIAgentRootFromScript -RequestedRoot $AIAgentRoot
+Import-Module (Join-Path $root 'Modules\AIAgent.Common.psm1') -Force
 
 function Read-SetupChoice {
     param([Parameter(Mandatory)][string]$Prompt, [bool]$Default = $false)
@@ -86,6 +87,19 @@ if (Read-SetupChoice -Prompt 'Reinstall/verify the integrity-locked managed npm 
     } finally {
         if ($null -eq $oldSkip) { Remove-Item Env:PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD -ErrorAction SilentlyContinue } else { $env:PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = $oldSkip }
     }
+    $installationManifestPath = Join-Path $root 'Config\mcp-installation.json'
+    $installationManifest = Read-JsonFile -Path $installationManifestPath
+    if ($installationManifest) {
+        $npmState = [ordered]@{ success = $true; mode = 'local-interactive'; path = $prefix }
+        if ($installationManifest -is [System.Collections.IDictionary]) {
+            $installationManifest['installedAt'] = (Get-Date).ToUniversalTime().ToString('o')
+            $installationManifest['npm'] = $npmState
+        } else {
+            $installationManifest.installedAt = (Get-Date).ToUniversalTime().ToString('o')
+            $installationManifest.npm = $npmState
+        }
+        Save-JsonFile -InputObject $installationManifest -Path $installationManifestPath -Depth 30
+    }
     Write-Host 'Integrity-locked npm MCP packages are ready.' -ForegroundColor Green
 }
 
@@ -112,6 +126,7 @@ if (Read-SetupChoice -Prompt 'Install or verify the Playwright browser runtime i
 }
 
 Write-Host "`nInteractive MCP setup finished." -ForegroundColor Green
-Write-Host 'Hermes remains responsible for starting and stopping all configured stdio MCP servers on demand.'
+Write-Host 'Generate or regenerate hermes-mcp.yaml after these choices so command/args select the resulting local or fallback mode.'
+Write-Host 'Hermes remains responsible for starting and stopping all configured stdio MCP servers.'
 Read-Host 'Press Enter to close this window'
 exit 0

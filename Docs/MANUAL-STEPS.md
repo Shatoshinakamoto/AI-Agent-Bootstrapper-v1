@@ -104,6 +104,8 @@ The window keeps two package paths separate:
 - `npm ci` verifies/reinstalls the managed integrity-locked package tree.
 - exact-version `npx` fallback preparation may prompt before populating the user npm cache; it never uses `@latest`.
 
+The main bootstrap workflow opens this window before config generation. If you run the helper later and change package availability, rerun the bootstrapper with `-SkipInstall` before merging so `command` and `args` are regenerated for the selected mode.
+
 Then test the Hermes-managed servers:
 
 ```powershell

@@ -138,8 +138,10 @@ def test_generated_config_code_mentions_all_required_servers_and_safety_flags() 
 
 
 def test_interactive_mcp_setup_keeps_hermes_as_process_lifecycle_owner() -> None:
+    core = (ROOT / "Bootstrap.Core.ps1").read_text(encoding="utf-8")
     interactive = (ROOT / "Scripts/Open-InteractiveMcpSetup.ps1").read_text(encoding="utf-8")
     validation = (ROOT / "Validation/Invoke-Validation.ps1").read_text(encoding="utf-8")
+    assert core.index("$interactiveMcpSetupScript =") < core.index("Stage 6 of 9")
     assert "Start-Process" in interactive and "-EncodedCommand" in interactive
     assert "'--package' $spec '--call'" in interactive
     assert "@latest" not in interactive

@@ -96,7 +96,7 @@ Noninteractive mode never approves discovered projects or whole drives implicitl
 
 ### Interactive MCP package and browser setup
 
-After generating the stdio configuration, an interactive run offers to open a **separate visible PowerShell window**. The same workflow can be requested explicitly:
+Before generating the stdio configuration, an interactive run offers to open a **separate visible PowerShell window** so the selected local/fallback paths are reflected in `command` and `args`. The same workflow can be requested explicitly:
 
 ```powershell
 .\Bootstrap.ps1 -AIAgentRoot D:\AI-Agent -OpenInteractiveMcpSetup

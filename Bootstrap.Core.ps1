@@ -252,6 +252,24 @@ try {
         $mcpInstallResult = Install-McpPackages -AIAgentRoot $AIAgentRoot -PackageCatalogPath $mcpCatalogPath
     }
 
+    # Run visible package choices before generation so command/args reflect the
+    # managed local entrypoints or exact-version fallback mode the operator chose.
+    $launchInteractiveMcpSetup = [bool]$OpenInteractiveMcpSetup
+    if (-not $launchInteractiveMcpSetup -and -not $NonInteractive) {
+        $launchInteractiveMcpSetup = Read-YesNo -Prompt 'Open a separate PowerShell window for locked npm, exact-version npx fallback, and Playwright browser setup?' -Default:$false
+    }
+    if ($launchInteractiveMcpSetup) {
+        $interactiveMcpSetupScript = Join-Path $AIAgentRoot 'Scripts\Open-InteractiveMcpSetup.ps1'
+        try {
+            & $interactiveMcpSetupScript -AIAgentRoot $AIAgentRoot
+            $updatedMcpInstallResult = Read-JsonFile -Path (Join-Path $AIAgentRoot 'Config\mcp-installation.json')
+            if ($updatedMcpInstallResult) { $mcpInstallResult = $updatedMcpInstallResult }
+            Write-BootstrapLog -Level INFO -Message 'Interactive MCP setup window completed before Hermes config generation.'
+        } catch {
+            Write-BootstrapLog -Level WARN -Message "Interactive MCP setup did not complete: $($_.Exception.Message)"
+        }
+    }
+
     Write-StageHeader -Name 'Stage 6 of 9 - Generate Hermes MCP configuration'
     $hermesConfig = New-HermesMcpConfig -AIAgentRoot $AIAgentRoot -PackageCatalogPath $mcpCatalogPath `
         -AccessMap $accessMap -Environment $environment -ProjectRoots $approvedProjects `
@@ -267,20 +285,6 @@ try {
         $mergeCompleted = $true
     } else {
         Write-BootstrapLog -Level WARN -Message "Hermes merge was not requested. Review $($hermesConfig.yamlPath), then run $AIAgentRoot\Hermes\Merge-HermesConfig.ps1."
-    }
-
-    $launchInteractiveMcpSetup = [bool]$OpenInteractiveMcpSetup
-    if (-not $launchInteractiveMcpSetup -and -not $NonInteractive) {
-        $launchInteractiveMcpSetup = Read-YesNo -Prompt 'Open a separate PowerShell window for locked npm, exact-version npx fallback, and Playwright browser setup?' -Default:$false
-    }
-    if ($launchInteractiveMcpSetup) {
-        $interactiveMcpSetupScript = Join-Path $AIAgentRoot 'Scripts\Open-InteractiveMcpSetup.ps1'
-        try {
-            & $interactiveMcpSetupScript -AIAgentRoot $AIAgentRoot
-            Write-BootstrapLog -Level INFO -Message 'Interactive MCP setup window completed.'
-        } catch {
-            Write-BootstrapLog -Level WARN -Message "Interactive MCP setup did not complete: $($_.Exception.Message)"
-        }
     }
 
     Write-StageHeader -Name 'Stage 8 of 9 - Validate and produce remediation guidance'
