@@ -85,6 +85,20 @@ def test_registry_discovery_guards_optional_values_under_strict_mode() -> None:
     source = (ROOT / "Discovery/Discover-Software.ps1").read_text(encoding="utf-8")
     assert "$_.WindowsInstaller" not in source
     assert "$properties['WindowsInstaller']" in source
+    assert "[AllowEmptyCollection()][object[]]$RegistryRecords" in source
+
+
+def test_configuration_discovery_accepts_an_empty_candidate_list() -> None:
+    source = (ROOT / "Discovery/Discover-Configurations.ps1").read_text(encoding="utf-8")
+    assert "[AllowEmptyCollection()][System.Collections.Generic.List[object]]$List" in source
+
+
+def test_winget_upgrade_falls_back_and_busy_installs_retry() -> None:
+    source = (ROOT / "Install/Install-Software.ps1").read_text(encoding="utf-8")
+    assert "@('upgrade', 'install')" in source
+    assert "$noApplicationsFoundExitCode = -1978335212" in source
+    assert "$installInProgressExitCode = -1978334974" in source
+    assert "Start-Sleep -Seconds 15" in source
 
 
 def test_powershell_does_not_assign_read_only_automatic_variables() -> None:

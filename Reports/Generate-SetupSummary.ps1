@@ -13,7 +13,7 @@ function New-SetupSummary {
         [Parameter(Mandatory)][string]$AIAgentRoot,
         [Parameter(Mandatory)]$Environment,
         [Parameter(Mandatory)]$AccessMap,
-        [Parameter(Mandatory)][object[]]$ValidationResults,
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$ValidationResults,
         [object[]]$Projects = @(),
         [object]$InstallResults,
         [switch]$HermesMergeCompleted
