@@ -5,7 +5,9 @@
 The project is organized as a staged pipeline rather than a monolithic installer. Each stage consumes machine observations and emits explicit artifacts that the next stage can review or validate.
 
 ```text
-root selection
+Windows PowerShell-compatible launcher
+  → locate/install PowerShell 7.2+ and preserve arguments
+  → root selection
   → pre-install discovery
   → selective software install
   → PATH refresh and rediscovery
@@ -22,6 +24,8 @@ root selection
 
 | Directory | Responsibility |
 |---|---|
+| `Bootstrap.ps1` | Windows PowerShell 5.1-compatible prerequisite detection and safe relaunch |
+| `Bootstrap.Core.ps1` | PowerShell 7.2+ staged orchestration |
 | `Config` | Reviewed software and MCP package catalogs |
 | `Modules` | Shared path, logging, JSON, process, prompt, and version helpers |
 | `Discovery` | Software, config, log, project, and access-map inventory |

@@ -27,6 +27,7 @@ foreach ($file in @(Get-ChildItem -LiteralPath $root -Include $powerShellPattern
 Import-Module (Join-Path $root 'Modules\AIAgent.Common.psm1') -Force
 . (Join-Path $root 'Discovery\Build-AccessMap.ps1')
 . (Join-Path $root 'Discovery\Discover-Projects.ps1')
+. (Join-Path $root 'Discovery\Discover-Software.ps1')
 . (Join-Path $root 'MCP\Generate-HermesConfig.ps1')
 . (Join-Path $root 'Workspace\Generate-SysmonConfig.ps1')
 
@@ -46,6 +47,24 @@ try {
     Save-JsonFile -InputObject ([ordered]@{ value = 42 }) -Path $jsonPath
     $readBack = Read-JsonFile -Path $jsonPath
     Assert-True ($readBack.value -eq 42) 'Atomic JSON round trip works'
+
+    if ($IsWindows) {
+        function script:Get-ItemProperty {
+            [CmdletBinding()]
+            param([string]$Path)
+            [pscustomobject]@{
+                DisplayName = 'Sparse uninstall record'
+                PSPath = "Registry::$Path"
+            }
+        }
+        try {
+            $sparseRecords = @(Get-InstalledApplicationRecords)
+        } finally {
+            Remove-Item Function:\Get-ItemProperty -ErrorAction SilentlyContinue
+        }
+        Assert-True ($sparseRecords.Count -eq 3) 'Sparse uninstall records are read without optional registry values'
+        Assert-True (@($sparseRecords | Where-Object { $_.WindowsInstaller -eq $false -and $null -eq $_.DisplayVersion }).Count -eq 3) 'Missing uninstall values receive safe defaults under strict mode'
+    }
 
     $projects = @(Get-ProjectInventory -ProjectRoot @($project) -ScanRoot @() -MaxDepth 2)
     Assert-True ($projects.Count -eq 1) 'Explicit project discovery returns one project'

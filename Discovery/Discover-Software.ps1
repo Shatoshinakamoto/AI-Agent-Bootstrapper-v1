@@ -13,17 +13,18 @@ function Get-InstalledApplicationRecords {
         'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
     )
     $records = foreach ($root in $registryRoots) {
-        Get-ItemProperty -Path $root -ErrorAction SilentlyContinue | Where-Object DisplayName | ForEach-Object {
+        Get-ItemProperty -Path $root -ErrorAction SilentlyContinue | Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.PSObject.Properties['DisplayName'].Value } | ForEach-Object {
+            $properties = $_.PSObject.Properties
             [pscustomobject]@{
-                DisplayName = [string]$_.DisplayName
-                DisplayVersion = [string]$_.DisplayVersion
-                InstallLocation = [string]$_.InstallLocation
-                DisplayIcon = [string]$_.DisplayIcon
-                Publisher = [string]$_.Publisher
-                WindowsInstaller = [bool]$_.WindowsInstaller
-                UninstallString = [string]$_.UninstallString
-                InstallSource = [string]$_.InstallSource
-                RegistryPath = [string]$_.PSPath
+                DisplayName = [string]$properties['DisplayName'].Value
+                DisplayVersion = if ($properties['DisplayVersion']) { [string]$properties['DisplayVersion'].Value } else { $null }
+                InstallLocation = if ($properties['InstallLocation']) { [string]$properties['InstallLocation'].Value } else { $null }
+                DisplayIcon = if ($properties['DisplayIcon']) { [string]$properties['DisplayIcon'].Value } else { $null }
+                Publisher = if ($properties['Publisher']) { [string]$properties['Publisher'].Value } else { $null }
+                WindowsInstaller = if ($properties['WindowsInstaller']) { [bool]$properties['WindowsInstaller'].Value } else { $false }
+                UninstallString = if ($properties['UninstallString']) { [string]$properties['UninstallString'].Value } else { $null }
+                InstallSource = if ($properties['InstallSource']) { [string]$properties['InstallSource'].Value } else { $null }
+                RegistryPath = if ($properties['PSPath']) { [string]$properties['PSPath'].Value } else { $null }
             }
         }
     }
