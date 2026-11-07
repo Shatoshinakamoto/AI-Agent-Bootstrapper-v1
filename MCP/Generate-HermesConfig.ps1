@@ -9,7 +9,9 @@ function Get-EnvironmentSoftwareItem {
     $software = if ($Environment -is [System.Collections.IDictionary]) { $Environment['software'] } else { $Environment.software }
     if (-not $software) { return $null }
     if ($software -is [System.Collections.IDictionary]) { return $software[$Name] }
-    return $software.PSObject.Properties[$Name].Value
+    $property = $software.PSObject.Properties[$Name]
+    if ($property) { return $property.Value }
+    return $null
 }
 
 function New-PythonMcpLaunch {
@@ -200,7 +202,11 @@ function New-HermesMcpConfig {
             tools = [ordered]@{ prompts = $false; resources = $true }
         }
     }
-    if ($env:DOCKER_HOST) { $servers['docker']['env'] = [ordered]@{ DOCKER_HOST = $env:DOCKER_HOST } }
+    $dockerEnvironment = [ordered]@{}
+    foreach ($variableName in 'DOCKER_HOST', 'DOCKER_TLS_VERIFY', 'DOCKER_CERT_PATH', 'DOCKER_CONTEXT') {
+        if ([Environment]::GetEnvironmentVariable($variableName)) { $dockerEnvironment[$variableName] = "`${$variableName}" }
+    }
+    if ($dockerEnvironment.Count) { $servers['docker']['env'] = $dockerEnvironment }
 
     $config = [ordered]@{
         mcp = [ordered]@{ discovery_concurrency = 3 }

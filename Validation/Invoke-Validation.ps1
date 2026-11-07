@@ -140,6 +140,7 @@ function Invoke-AIAgentValidation {
 
     $docker = Get-FirstCommand -Name @('docker.exe', 'docker')
     if ($docker) {
+        $dockerRunning = $false
         $oldPreference = $ErrorActionPreference
         try {
             $ErrorActionPreference = 'SilentlyContinue'

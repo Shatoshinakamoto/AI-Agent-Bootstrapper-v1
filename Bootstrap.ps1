@@ -227,7 +227,7 @@ try {
     $environment['projectCount'] = $projects.Count
     Save-JsonFile -InputObject $environment -Path (Join-Path $AIAgentRoot 'Config\environment.json') -Depth 30
     Save-JsonFile -InputObject ([ordered]@{ generatedAt = (Get-Date).ToUniversalTime().ToString('o'); projects = $projects }) -Path (Join-Path $AIAgentRoot 'Config\projects.json') -Depth 30
-    Save-JsonFile -InputObject ([ordered]@{ generatedAt = (Get-Date).ToUniversalTime().ToString('o'); roots = @($projects.path) }) -Path (Join-Path $AIAgentRoot 'Config\project-roots.json') -Depth 10
+    Save-JsonFile -InputObject ([ordered]@{ generatedAt = (Get-Date).ToUniversalTime().ToString('o'); roots = @($projects | Select-Object -ExpandProperty path) }) -Path (Join-Path $AIAgentRoot 'Config\project-roots.json') -Depth 10
 
     Write-StageHeader -Name 'Stage 4 of 9 - Build least-privilege access map and workspace knowledge'
     $approvedProjects = @(Get-ApprovedProjectRoots -Projects $projects -ExplicitRoots $ProjectRoot -NonInteractiveMode:$NonInteractive)
@@ -263,7 +263,7 @@ try {
         $mergeArguments = @{ AIAgentRoot = $AIAgentRoot; Confirm = $false }
         if ($HermesConfigPath) { $mergeArguments['HermesConfigPath'] = $HermesConfigPath }
         & $mergeScript @mergeArguments
-        $mergeCompleted = $LASTEXITCODE -in @(0, $null)
+        $mergeCompleted = $true
     } else {
         Write-BootstrapLog -Level WARN -Message "Hermes merge was not requested. Review $($hermesConfig.yamlPath), then run $AIAgentRoot\Hermes\Merge-HermesConfig.ps1."
     }

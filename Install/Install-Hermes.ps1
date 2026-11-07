@@ -29,9 +29,9 @@ function Install-HermesAgent {
         Write-BootstrapLog -Level INFO -Message "Downloaded Hermes installer SHA-256: $hash"
         $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $cache, '-NonInteractive', '-Channel', $Channel)
         if ($IncludeDesktop) { $arguments += '-IncludeDesktop' }
-        $pwsh = (Get-FirstCommand -Name @('pwsh.exe', 'pwsh')).Path
-        if (-not $pwsh) { throw 'PowerShell 7 is required before installing Hermes.' }
-        $result = Invoke-LoggedCommand -FilePath $pwsh -ArgumentList $arguments -IgnoreFailure
+        $pwshCommand = Get-FirstCommand -Name @('pwsh.exe', 'pwsh')
+        if (-not $pwshCommand) { throw 'PowerShell 7 is required before installing Hermes.' }
+        $result = Invoke-LoggedCommand -FilePath $pwshCommand.Path -ArgumentList $arguments -IgnoreFailure
         Update-ProcessPath
         return [pscustomobject]@{ success = $result.Success; action = 'Install'; reason = if ($result.Success) { 'Installed' } else { 'InstallerFailed' }; installerSha256 = $hash }
     }

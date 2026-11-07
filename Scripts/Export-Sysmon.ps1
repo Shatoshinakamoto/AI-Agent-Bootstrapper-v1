@@ -19,6 +19,6 @@ $events = @(Get-WinEvent -FilterHashtable $filter -MaxEvents $MaxEvents -ErrorAc
 $properties = @('TimeCreated', 'Id', 'LevelDisplayName', 'MachineName', 'ProviderName', 'RecordId', 'Message')
 $rows = @($events | Select-Object -Property $properties)
 $rows | Export-Csv -LiteralPath $csv -NoTypeInformation -Encoding utf8
-$rows | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $json -Encoding utf8
+ConvertTo-Json -InputObject @($rows) -Depth 4 | Set-Content -LiteralPath $json -Encoding utf8
 Write-Host "Exported $($events.Count) Sysmon events:" -ForegroundColor Green
 Write-Host "  $csv`n  $json"
