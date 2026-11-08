@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 import json
 from pathlib import Path
 import re
@@ -44,6 +45,9 @@ def test_software_catalog_has_unique_required_components() -> None:
 
 def test_mcp_catalog_is_pinned_and_complete() -> None:
     catalog = load("Config/mcp-packages.json")
+    assert catalog["schemaVersion"] == 2
+    cutoff = datetime.fromisoformat(catalog["pythonResolutionCutoff"].replace("Z", "+00:00"))
+    assert cutoff.tzinfo is not None
     packages = catalog["packages"]
     assert {"windows", "filesystem", "git", "docker", "playwright", "learn", "memory", "yaml"} <= set(packages)
     semantic = re.compile(r"^\d+(?:\.\d+){1,3}(?:[-+][A-Za-z0-9.-]+)?$")
@@ -57,6 +61,17 @@ def test_mcp_catalog_is_pinned_and_complete() -> None:
     assert packages["filesystem"]["requiresNode"] == ">=24"
     assert packages["memory"]["requiresNode"] == ">=24"
     assert packages["windows"]["requiresPython"] == ">=3.14"
+    expected_python = {"windows": "3.14", "git": "3.12", "docker": "3.12"}
+    expected_failure_imports = {
+        "windows": "anyio",
+        "git": "click",
+        "docker": "annotated_types",
+    }
+    for name, python_minor in expected_python.items():
+        package = packages[name]
+        assert package["toolPython"] == python_minor
+        assert package["startupImports"][0]
+        assert expected_failure_imports[name] in package["startupImports"]
 
 
 def test_npm_lock_matches_catalog_and_pins_integrity() -> None:
@@ -195,3 +210,54 @@ def test_no_unpinned_runtime_package_invocations_in_generated_config() -> None:
     source = (ROOT / "MCP/Generate-HermesConfig.ps1").read_text(encoding="utf-8")
     assert '"$($Package.package)@$($Package.version)"' in source
     assert '"$($Package.package)==$($Package.version)"' in source
+
+
+def test_python_mcp_install_is_clean_reinstalled_and_verified() -> None:
+    source = (ROOT / "MCP/Install-MCPs.ps1").read_text(encoding="utf-8")
+    for option in ("'--reinstall'", "'--refresh'", "'--no-cache'", "'--exclude-newer'", "'--python'"):
+        assert option in source
+    assert "$PackageCatalog.PSObject.Properties['pythonResolutionCutoff']" in source
+    assert "'--no-config', 'pip', 'check', '--python'" in source
+    assert "importlib.metadata.version" in source
+    assert "installed_distribution.locate_file" in source
+    assert "importlib.import_module" in source
+    assert "Test-UvMcpExecutable" in source
+    assert "$startInfo.Environment['PYTHONPATH'] = $probeRoot" in source
+    assert "$process.WaitForExit($TimeoutMilliseconds)" in source
+    assert "$process.Kill($true)" in source
+    assert "$Package.toolPython" in source
+    assert "schemaVersion = 2" in source
+    # Repair the environment as a whole; do not paper over only the three
+    # imports from one observed traceback with ad-hoc uv --with arguments.
+    assert "'--with'" not in source
+
+
+def test_failed_python_mcp_verification_cannot_publish_a_local_shim() -> None:
+    source = (ROOT / "MCP/Generate-HermesConfig.ps1").read_text(encoding="utf-8")
+    validation = (ROOT / "Validation/Invoke-Validation.ps1").read_text(encoding="utf-8")
+    assert "Test-VerifiedUvMcpTool" in source
+    assert "$record[0].verification" not in source  # guarded property access is required under strict mode
+    assert "$verificationSuccessProperty.Value" in source
+    assert "mcp-installation.json" in source
+    assert "$verifiedUvPackages.Count -eq 3" in validation
+    assert "Repair-PythonMcpTools.ps1" in validation
+
+
+def test_python_mcp_repair_preserves_client_ownership_and_configuration() -> None:
+    repair = (ROOT / "Scripts/Repair-PythonMcpTools.ps1").read_text(encoding="utf-8")
+    workspace = (ROOT / "Workspace/Create-AIWorkspace.ps1").read_text(encoding="utf-8")
+    assert "Install-UvMcpPackages" in repair
+    assert "Stop-Process" not in repair
+    assert "never stops client-owned processes" in repair
+    assert "Client configuration files will not be read, merged, or overwritten" in repair
+    assert "claude_desktop_config.json" not in repair
+    assert "Merge-HermesConfig" not in repair
+    assert "'Templates', 'Hermes', 'MCP'" in workspace
+
+
+def test_known_partial_uv_environment_signatures_have_documented_repair() -> None:
+    troubleshooting = (ROOT / "Docs/TROUBLESHOOTING.md").read_text(encoding="utf-8")
+    for module in ("click", "anyio", "annotated_types"):
+        assert f"No module named '{module}'" in troubleshooting
+    assert "Repair-PythonMcpTools.ps1" in troubleshooting
+    assert "not that the client needs `cmd /C`" in troubleshooting

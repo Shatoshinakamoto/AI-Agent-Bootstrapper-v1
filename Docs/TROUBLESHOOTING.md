@@ -108,17 +108,45 @@ The generated config may use a pinned `npx` fallback if local install is unavail
 ```powershell
 uv --version
 uv python list
-uv tool list
+uv tool list --show-paths
 ```
 
-Windows MCP currently requires Python 3.14+. The installer asks uv to use Python 3.14. If policy blocks uv-managed Python downloads, install an approved Python 3.14 distribution and make it discoverable.
+The managed runtimes are explicit rather than “whatever Python is newest”: Windows MCP uses Python 3.14 because its pinned package requires it, while Git and Docker use Python 3.12. If policy blocks uv-managed Python downloads, install approved 3.14 and 3.12 distributions and make them discoverable.
 
 Managed uv state is under:
 
 - `$AIAgentRoot\MCP\Packages\uv-tools`
 - `$AIAgentRoot\MCP\bin`
 
-Do not delete those directories while Hermes MCP processes are running.
+A successful `uv tool install` exit code alone is not sufficient. The bootstrapper now clean-reinstalls without the wheel cache, runs `uv pip check` against each isolated interpreter, verifies every installed wheel file plus the exact package and Python versions, imports the server entrypoint and known startup dependency, smoke-tests the managed console launcher without starting a real MCP session, and records the result in `Config\mcp-installation.json` schema v2.
+
+These Claude/Hermes log signatures mean the managed Python environment is partial or corrupt—not that the client needs `cmd /C`:
+
+| Server | Typical traceback |
+|---|---|
+| Git | `ModuleNotFoundError: No module named 'click'` |
+| Windows | `ModuleNotFoundError: No module named 'anyio'` |
+| Docker | `ModuleNotFoundError: No module named 'annotated_types'` |
+
+Safely repair all three environments without changing any client configuration:
+
+1. Fully exit Claude Desktop, Hermes Desktop, and any other client using the generated Python MCP commands. The repair helper never kills client-owned processes.
+2. From the updated source checkout, run:
+
+```powershell
+& .\Scripts\Repair-PythonMcpTools.ps1 -AIAgentRoot 'D:\AI-Agent'
+```
+
+   After the updated bootstrapper has refreshed the managed helpers, the equivalent workspace command is:
+
+```powershell
+& "$AIAgentRoot\Scripts\Repair-PythonMcpTools.ps1" -AIAgentRoot $AIAgentRoot
+```
+
+3. Confirm all three rows report `success=True` and inspect `$AIAgentRoot\Config\mcp-installation.json`.
+4. Restart one client and test Windows, Git, and Docker one at a time. For Hermes-owned initialization, use `hermes mcp test windows`, `hermes mcp test git`, and `hermes mcp test docker`; for Claude Desktop, restart it fully and recheck each `mcp-server-<name>.log`.
+
+The helper uses the existing exact top-level package pins, performs a fresh dependency resolution bounded by the catalog's reviewed upload cutoff, and touches only `MCP\Packages\uv-tools`, `MCP\bin`, and the installation manifest. It does not merge, replace, or edit live Hermes, Claude Desktop, Claude Code, or other client settings. Use `-WhatIf` to review its targets. Do not manually delete managed directories while an MCP process is running.
 
 ## Hermes config merge fails
 
@@ -194,7 +222,7 @@ Get-ChildItem -LiteralPath $claudeLogRoot -Filter 'mcp*.log' -ErrorAction Silent
 
 Claude Desktop does not load a terminal's `.env`. Safe literal values are included in generated `env` blocks, but unresolved `${NAME}` references are omitted. If Docker uses a non-default host, TLS path, or context, add reviewed literal values to Docker's Desktop entry or define persistent user environment variables before launching Desktop. If a log specifically reports an unresolved `${APPDATA}` path, add the fully expanded, non-secret `APPDATA` value to that server's `env` object and restart Desktop. Do not copy credentials into the generated fragment.
 
-Current official MCP documentation runs `npx` directly in the Windows Desktop configuration; it does not require a blanket `cmd /C` wrapper. The normal managed artifact is even narrower—absolute `node.exe` plus a pinned local script. Preserve that canonical launch and diagnose a fallback from its log before introducing a shell wrapper.
+Current official MCP documentation runs `npx` directly in the Windows Desktop configuration; it does not require a blanket `cmd /C` wrapper. The normal managed artifact is even narrower—absolute `node.exe` plus a pinned local script. Preserve that canonical launch and diagnose a fallback from its log before introducing a shell wrapper. If the log reaches an absolute managed `.exe` and then reports missing `click`, `anyio`, or `annotated_types`, use the verified Python repair procedure above; changing the Claude command cannot restore packages inside that executable's isolated environment.
 
 Hermes uses lazy startup and longer canonical connection windows, while Claude Desktop can start several entries together. A server working in Hermes therefore proves its command and arguments but does not prove Desktop has the same environment or enough startup time.
 

@@ -14,6 +14,41 @@ function Get-EnvironmentSoftwareItem {
     return $null
 }
 
+function Test-VerifiedUvMcpTool {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$AIAgentRoot,
+        [Parameter(Mandatory)][string]$Name,
+        [Parameter(Mandatory)]$Package
+    )
+
+    $manifestPath = Join-Path $AIAgentRoot 'Config\mcp-installation.json'
+    if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { return $false }
+    try { $manifest = Read-JsonFile -Path $manifestPath } catch { return $false }
+    if (-not $manifest) { return $false }
+    $schemaProperty = $manifest.PSObject.Properties['schemaVersion']
+    $uvProperty = $manifest.PSObject.Properties['uv']
+    if (-not $schemaProperty -or [int]$schemaProperty.Value -lt 2 -or -not $uvProperty -or -not $uvProperty.Value) { return $false }
+    $packagesProperty = $uvProperty.Value.PSObject.Properties['packages']
+    if (-not $packagesProperty) { return $false }
+    $record = @($packagesProperty.Value | Where-Object { $_.name -eq $Name } | Select-Object -First 1)
+    if ($record.Count -ne 1) { return $false }
+    $successProperty = $record[0].PSObject.Properties['success']
+    $packageProperty = $record[0].PSObject.Properties['package']
+    $pythonProperty = $record[0].PSObject.Properties['python']
+    $verificationProperty = $record[0].PSObject.Properties['verification']
+    if (-not $successProperty -or -not $packageProperty -or -not $pythonProperty -or -not $verificationProperty -or -not $verificationProperty.Value) { return $false }
+    $verificationSuccessProperty = $verificationProperty.Value.PSObject.Properties['success']
+    if (-not $verificationSuccessProperty) { return $false }
+    $expectedSpec = "$($Package.package)==$($Package.version)"
+    return [bool](
+        $successProperty.Value -and
+        $packageProperty.Value -eq $expectedSpec -and
+        $pythonProperty.Value -eq $Package.toolPython -and
+        $verificationSuccessProperty.Value
+    )
+}
+
 function New-PythonMcpLaunch {
     [CmdletBinding()]
     param(
@@ -26,7 +61,8 @@ function New-PythonMcpLaunch {
 
     $extension = if ($IsWindows) { '.exe' } else { '' }
     $localExecutable = Join-Path $AIAgentRoot "MCP\bin\$($Package.executable)$extension"
-    if (Test-Path -LiteralPath $localExecutable -PathType Leaf) {
+    $verified = Test-VerifiedUvMcpTool -AIAgentRoot $AIAgentRoot -Name $Name -Package $Package
+    if ((Test-Path -LiteralPath $localExecutable -PathType Leaf) -and $verified) {
         return [ordered]@{ command = $localExecutable; args = @($AdditionalArguments); launchMode = 'local-uv-tool' }
     }
     $uvxItem = Get-EnvironmentSoftwareItem -Environment $Environment -Name 'Uvx'

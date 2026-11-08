@@ -1,12 +1,18 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "updated": "2026-11-07",
+  "pythonResolutionCutoff": "2026-11-08T00:00:00Z",
   "packages": {
     "windows": {
       "ecosystem": "pypi",
       "package": "windows-mcp",
       "version": "0.8.8",
       "executable": "windows-mcp",
+      "toolPython": "3.14",
+      "startupImports": [
+        "windows_mcp.__main__",
+        "anyio"
+      ],
       "source": "https://github.com/CursorTouch/Windows-MCP",
       "requiresPython": ">=3.14"
     },
@@ -23,6 +29,11 @@
       "package": "mcp-server-git",
       "version": "2026.11.4",
       "executable": "mcp-server-git",
+      "toolPython": "3.12",
+      "startupImports": [
+        "mcp_server_git",
+        "click"
+      ],
       "source": "https://github.com/modelcontextprotocol/servers/tree/main/src/git",
       "requiresPython": ">=3.10"
     },
@@ -31,6 +42,11 @@
       "package": "mcp-server-docker",
       "version": "0.3.0",
       "executable": "mcp-server-docker",
+      "toolPython": "3.12",
+      "startupImports": [
+        "mcp_server_docker",
+        "annotated_types"
+      ],
       "source": "https://github.com/ckreiling/mcp-server-docker",
       "requiresPython": ">=3.12"
     },

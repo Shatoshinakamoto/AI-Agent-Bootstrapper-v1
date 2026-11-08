@@ -29,6 +29,7 @@ Import-Module (Join-Path $root 'Modules\AIAgent.Common.psm1') -Force
 . (Join-Path $root 'Discovery\Discover-Configurations.ps1')
 . (Join-Path $root 'Discovery\Discover-Projects.ps1')
 . (Join-Path $root 'Discovery\Discover-Software.ps1')
+. (Join-Path $root 'MCP\Install-MCPs.ps1')
 . (Join-Path $root 'MCP\Generate-ClientConfigs.ps1')
 . (Join-Path $root 'MCP\Generate-HermesConfig.ps1')
 . (Join-Path $root 'Workspace\Generate-SysmonConfig.ps1')
@@ -113,6 +114,63 @@ try {
     $mcpCatalogPath = Join-Path $root 'Config\mcp-packages.json'
     $mcpCatalog = Read-JsonFile -Path $mcpCatalogPath
     $executableExtension = if ($IsWindows) { '.exe' } else { '' }
+
+    # Exercise the integrity gate without installing packages. The command mock
+    # models the two independent checks: uv dependency metadata and isolated
+    # startup imports through the tool's own interpreter.
+    $probeToolDirectory = Join-Path $agent 'probe\uv-tools'
+    $probeBinDirectory = Join-Path $agent 'probe\bin'
+    $probeEnvironment = Join-Path $probeToolDirectory (ConvertTo-UvToolEnvironmentName -PackageName $mcpCatalog.packages.git.package)
+    $probePython = if ($IsWindows) { Join-Path $probeEnvironment 'Scripts\python.exe' } else { Join-Path $probeEnvironment 'bin\python' }
+    $probeExecutable = Join-Path $probeBinDirectory "$($mcpCatalog.packages.git.executable)$executableExtension"
+    $null = New-Item -ItemType Directory -Path (Split-Path $probePython -Parent), $probeBinDirectory -Force
+    $null = New-Item -ItemType File -Path $probePython, $probeExecutable -Force
+    $script:mockDependencySuccess = $false
+    $script:mockStartupSuccess = $true
+    $script:mockExecutableSuccess = $true
+    function script:Invoke-LoggedCommand {
+        [CmdletBinding()]
+        param(
+            [Parameter(Mandatory)][string]$FilePath,
+            [string[]]$ArgumentList = @(),
+            [string]$WorkingDirectory,
+            [int[]]$AllowedExitCode = @(0),
+            [switch]$IgnoreFailure,
+            [switch]$Quiet
+        )
+        $isDependencyCheck = $ArgumentList -contains 'pip'
+        $success = if ($isDependencyCheck) { $script:mockDependencySuccess } else { $script:mockStartupSuccess }
+        $mockOutput = if ($success) { 'ok' } else { 'simulated failure' }
+        [pscustomobject]@{ Success = $success; ExitCode = if ($success) { 0 } else { 1 }; Output = @($mockOutput) }
+    }
+    $mockExecutableProbe = {
+        param([string]$ExecutablePath, [string]$ToolDirectory, [string]$EntrypointModule)
+        $success = $script:mockExecutableSuccess
+        $mockOutput = if ($success) { 'ok' } else { 'simulated executable failure' }
+        [pscustomobject]@{ Success = $success; ExitCode = if ($success) { 0 } else { 1 }; Output = @($mockOutput) }
+    }
+    try {
+        $missingDependencyProbe = Test-UvMcpTool -UvPath 'uv' -ToolDirectory $probeToolDirectory -BinDirectory $probeBinDirectory -Name git -Package $mcpCatalog.packages.git -ExecutableProbe $mockExecutableProbe
+        Assert-True (-not $missingDependencyProbe.success -and -not $missingDependencyProbe.dependencyCheck.success) 'Python MCP verification rejects a missing transitive dependency'
+
+        $script:mockDependencySuccess = $true
+        $script:mockStartupSuccess = $false
+        $failedStartupProbe = Test-UvMcpTool -UvPath 'uv' -ToolDirectory $probeToolDirectory -BinDirectory $probeBinDirectory -Name git -Package $mcpCatalog.packages.git -ExecutableProbe $mockExecutableProbe
+        Assert-True (-not $failedStartupProbe.success -and -not $failedStartupProbe.startupCheck.success) 'Python MCP verification rejects a failed isolated startup import'
+
+        $script:mockStartupSuccess = $true
+        $script:mockExecutableSuccess = $false
+        $failedExecutableProbe = Test-UvMcpTool -UvPath 'uv' -ToolDirectory $probeToolDirectory -BinDirectory $probeBinDirectory -Name git -Package $mcpCatalog.packages.git -ExecutableProbe $mockExecutableProbe
+        Assert-True (-not $failedExecutableProbe.success -and -not $failedExecutableProbe.executableCheck.success) 'Python MCP verification rejects a failed managed executable smoke test'
+
+        $script:mockExecutableSuccess = $true
+        $healthyProbe = Test-UvMcpTool -UvPath 'uv' -ToolDirectory $probeToolDirectory -BinDirectory $probeBinDirectory -Name git -Package $mcpCatalog.packages.git -ExecutableProbe $mockExecutableProbe
+        Assert-True ($healthyProbe.success) 'Python MCP verification accepts only when dependency and startup checks pass'
+    } finally {
+        Remove-Item Function:\Invoke-LoggedCommand -ErrorAction SilentlyContinue
+        Import-Module (Join-Path $root 'Modules\AIAgent.Common.psm1') -Force
+    }
+
     $nodeCommandPath = Join-Path $agent "Runtime\node$executableExtension"
     $null = New-Item -ItemType Directory -Path (Split-Path $nodeCommandPath -Parent) -Force
     $null = New-Item -ItemType File -Path $nodeCommandPath -Force
@@ -128,6 +186,36 @@ try {
         $null = New-Item -ItemType Directory -Path (Split-Path $entrypointPath -Parent) -Force
         $null = New-Item -ItemType File -Path $entrypointPath -Force
     }
+
+    $installationManifestPath = Join-Path $agent 'Config\mcp-installation.json'
+    $gitSpec = "$($mcpCatalog.packages.git.package)==$($mcpCatalog.packages.git.version)"
+    Save-JsonFile -Path $installationManifestPath -InputObject ([ordered]@{
+        schemaVersion = 2
+        uv = [ordered]@{ packages = @([ordered]@{ name = 'git'; package = $gitSpec; python = $mcpCatalog.packages.git.toolPython; success = $false; verification = [ordered]@{ success = $false } }) }
+    })
+    $rejectedGitLaunch = New-PythonMcpLaunch -AIAgentRoot $agent -Package $mcpCatalog.packages.git -Name git -Environment $environment
+    Assert-True ($rejectedGitLaunch.launchMode -eq 'uvx-fallback') 'Config generation rejects an executable whose schema-v2 integrity verification failed'
+    Save-JsonFile -Path $installationManifestPath -InputObject ([ordered]@{
+        schemaVersion = 2
+        uv = [ordered]@{ packages = @([ordered]@{ name = 'git'; package = $gitSpec; python = $mcpCatalog.packages.git.toolPython; success = $true; verification = [ordered]@{ success = $true } }) }
+    })
+    $verifiedGitLaunch = New-PythonMcpLaunch -AIAgentRoot $agent -Package $mcpCatalog.packages.git -Name git -Environment $environment
+    $expectedGitExecutable = Join-Path $agent "MCP\bin\$($mcpCatalog.packages.git.executable)$executableExtension"
+    Assert-True ($verifiedGitLaunch.launchMode -eq 'local-uv-tool' -and $verifiedGitLaunch.command -ceq $expectedGitExecutable) 'Config generation preserves the canonical executable after schema-v2 integrity verification passes'
+    $healthyPythonRecords = @('windows', 'git', 'docker') | ForEach-Object {
+        $package = $mcpCatalog.packages.$_
+        [ordered]@{
+            name = $_
+            package = "$($package.package)==$($package.version)"
+            python = $package.toolPython
+            success = $true
+            verification = [ordered]@{ success = $true }
+        }
+    }
+    Save-JsonFile -Path $installationManifestPath -InputObject ([ordered]@{
+        schemaVersion = 2
+        uv = [ordered]@{ packages = $healthyPythonRecords }
+    })
 
     $generated = New-HermesMcpConfig -AIAgentRoot $agent -PackageCatalogPath $mcpCatalogPath -AccessMap $access -Environment $environment -ProjectRoots @($project)
     Assert-True (Test-Path -LiteralPath $generated.jsonPath) 'Hermes JSON merge fragment is generated'

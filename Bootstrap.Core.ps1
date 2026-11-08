@@ -246,9 +246,13 @@ try {
 
     Write-StageHeader -Name 'Stage 5 of 9 - Install pinned MCP runtimes'
     if ($SkipMcpInstall) {
-        Write-BootstrapLog -Level WARN -Message 'MCP package installation skipped; generated launch definitions may use on-demand npx/uvx fallbacks.'
-        $mcpInstallResult = [ordered]@{ skipped = $true; installedAt = (Get-Date).ToUniversalTime().ToString('o'); npm = [ordered]@{ success = $false; mode = 'skipped' }; uv = [ordered]@{ success = $false; mode = 'skipped' } }
-        Save-JsonFile -InputObject $mcpInstallResult -Path (Join-Path $AIAgentRoot 'Config\mcp-installation.json')
+        Write-BootstrapLog -Level WARN -Message 'MCP package installation skipped; preserving any previous verified installation manifest. Generated launch definitions may use exact-version npx/uvx fallbacks when no verified local install exists.'
+        $mcpInstallationPath = Join-Path $AIAgentRoot 'Config\mcp-installation.json'
+        $mcpInstallResult = Read-JsonFile -Path $mcpInstallationPath
+        if (-not $mcpInstallResult) {
+            $mcpInstallResult = [ordered]@{ schemaVersion = 2; skipped = $true; installedAt = (Get-Date).ToUniversalTime().ToString('o'); npm = [ordered]@{ success = $false; mode = 'skipped' }; uv = [ordered]@{ success = $false; mode = 'skipped'; packages = @() } }
+            Save-JsonFile -InputObject $mcpInstallResult -Path $mcpInstallationPath
+        }
     } else {
         $mcpInstallResult = Install-McpPackages -AIAgentRoot $AIAgentRoot -PackageCatalogPath $mcpCatalogPath
     }

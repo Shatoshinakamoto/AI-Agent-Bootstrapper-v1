@@ -27,7 +27,7 @@ function New-AIAgentWorkspace {
             }
         }
 
-        foreach ($sourceDirectory in 'Scripts', 'Modules', 'Discovery', 'Validation', 'Reports', 'Docs', 'Templates', 'Hermes') {
+        foreach ($sourceDirectory in 'Scripts', 'Modules', 'Discovery', 'Validation', 'Reports', 'Docs', 'Templates', 'Hermes', 'MCP') {
             Copy-DirectoryContent -Source (Join-Path $RepositoryRoot $sourceDirectory) -Destination (Join-Path $AIAgentRoot $sourceDirectory)
         }
         foreach ($configFile in 'mcp-packages.json', 'mcp-npm-package.json', 'mcp-npm-package-lock.json', 'software-catalog.json') {
