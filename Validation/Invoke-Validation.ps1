@@ -106,6 +106,7 @@ function Invoke-AIAgentValidation {
         'MCP launch modes' = 'Config\mcp-launch-modes.json'
         'npm MCP package manifest' = 'Config\mcp-npm-package.json'
         'npm MCP integrity lock' = 'Config\mcp-npm-package-lock.json'
+        'Python MCP repair helper' = 'Scripts\Repair-PythonMcpTools.ps1'
         'Capability prompt' = 'Hermes\system-prompt.txt'
         'Capability reference' = 'Hermes\capabilities.md'
         'Sysmon policy' = 'Config\sysmonconfig.xml'
@@ -166,8 +167,23 @@ function Invoke-AIAgentValidation {
         $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json -Depth 20
         if ($manifest.npm.success) { $results.Add((New-ValidationResult PASS MCP 'npm MCP packages' "Pinned packages installed at $($manifest.npm.path).")) }
         else { $results.Add((New-ValidationResult WARNING MCP 'npm MCP packages' "Local install unavailable; mode=$($manifest.npm.mode)." 'Verify Node/npm and network access. Fallback may download on first MCP start.')) }
-        if ($manifest.uv.success) { $results.Add((New-ValidationResult PASS MCP 'Python MCP packages' "Pinned uv tools installed at $($manifest.uv.path).")) }
-        else { $results.Add((New-ValidationResult WARNING MCP 'Python MCP packages' "One or more local uv tools were not installed; mode=$($manifest.uv.mode)." 'Verify uv and Python 3.14, then rerun MCP installation.')) }
+        $manifestSchema = $manifest.PSObject.Properties['schemaVersion']
+        $uvPackages = if ($manifest.uv.PSObject.Properties['packages']) { @($manifest.uv.packages) } else { @() }
+        $verifiedUvPackages = @($uvPackages | Where-Object {
+            $_.success -and $_.PSObject.Properties['verification'] -and $_.verification.success
+        })
+        if ($manifest.uv.success -and $manifestSchema -and [int]$manifestSchema.Value -ge 2 -and $verifiedUvPackages.Count -eq 3) {
+            $pythonSummary = @($verifiedUvPackages | ForEach-Object { "$($_.name)=Python $($_.python)" }) -join ', '
+            $results.Add((New-ValidationResult PASS MCP 'Python MCP packages' "Pinned uv tools passed dependency, installed-file, startup-import, and executable verification at $($manifest.uv.path); $pythonSummary."))
+        } else {
+            $failedSummary = @($uvPackages | Where-Object { -not $_.success } | ForEach-Object {
+                $packageReason = if ($_.PSObject.Properties['reason']) { $_.reason } else { 'verification did not succeed' }
+                "$($_.name): $packageReason"
+            }) -join '; '
+            if (-not $failedSummary) { $failedSummary = 'installation manifest is absent, legacy, or lacks per-tool verification' }
+            $repair = "Fully exit MCP clients, then run: & '$AIAgentRoot\Scripts\Repair-PythonMcpTools.ps1' -AIAgentRoot '$AIAgentRoot'"
+            $results.Add((New-ValidationResult WARNING MCP 'Python MCP packages' "Managed Python tools are not fully verified (mode=$($manifest.uv.mode)): $failedSummary." $repair))
+        }
     } else { $results.Add((New-ValidationResult WARNING MCP 'Package installation manifest' 'Missing; MCP package installation was skipped or interrupted.' 'Re-run without -SkipMcpInstall.')) }
 
     $hermes = Get-FirstCommand -Name @('hermes.exe', 'hermes.cmd', 'hermes')

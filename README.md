@@ -147,7 +147,7 @@ The semantic merge validates YAML, creates a timestamped backup, preserves unrel
 3. Install only missing/outdated catalog items with Winget.
 4. Refresh PATH and rediscover actual executables, install roots, configuration, logs, and projects.
 5. Build an approved filesystem access map from the selected workspace and explicit project/access decisions.
-6. Install pinned npm and uv MCP packages into the AI-Agent workspace.
+6. Install pinned npm packages and clean-reinstall each pinned uv MCP tool with an explicit Python minor version, then verify dependency metadata, installed files, isolated startup imports, and the managed console launcher.
 7. Generate Hermes plus cross-client MCP fragments and a capability/system prompt.
 8. Optionally back up and merge Hermes configuration.
 9. Validate the result and produce `SetupSummary.md` with remediation and manual steps.
@@ -171,7 +171,7 @@ All generated paths derive from `$AIAgentRoot`; the project does not assume that
 | `-ConstrainGitToPrimaryProject` | Adds `--repository` when exactly one project is approved |
 | `-SkipInstall` | Discovery/generation only; no Winget installs |
 | `-InstallWiresharkSilently` | Explicitly accepts the Winget package's default Npcap choices |
-| `-SkipMcpInstall` | Generates pinned on-demand `npx`/`uvx` fallback entries |
+| `-SkipMcpInstall` | Skips MCP package changes; preserves a prior verified local manifest or generates exact-version `npx`/`uvx` fallbacks |
 | `-OpenInteractiveMcpSetup` | Opens a separate visible PowerShell window for locked npm setup, exact-version npx fallback preparation, and browser setup |
 | `-InstallHermes -AcceptRemoteScripts` | Runs the official remote Hermes installer |
 | `-MergeHermesConfig` | Runs the reviewed backup/semantic merge stage |
@@ -251,7 +251,7 @@ Detailed instructions are in [`Docs/MANUAL-STEPS.md`](Docs/MANUAL-STEPS.md).
 - Existing acceptable versions are skipped.
 - Generated JSON is written through a temporary file and replaced.
 - Workspace creation and templates are safe to rerun; user-authored non-empty debug templates are not overwritten.
-- MCP packages are version-pinned; npm transitive dependencies are integrity-locked and installed with `npm ci` into managed local directories.
+- MCP packages are version-pinned; npm transitive dependencies are integrity-locked with `npm ci`, while Python tools are clean-reinstalled without cache reuse, bounded by a reviewed dependency-upload cutoff, and must pass dependency, wheel-file, startup-import, and launcher checks.
 - Hermes is backed up before changes and semantically merged rather than blindly overwritten.
 - Stale/missing roots and packages appear as validation warnings/failures with remediation.
 
@@ -282,6 +282,7 @@ Read [`Docs/SECURITY.md`](Docs/SECURITY.md) before broadening access.
 | `Scripts\Collect-DockerLogs.ps1` | Collect version, info, container logs, and redacted inspect data |
 | `Scripts\Enable-PowerShellTranscription.ps1` | Back up the profile and add an opt-in transcript hook |
 | `Scripts\Install-PlaywrightBrowser.ps1` | Explicit browser runtime installation/verification |
+| `Scripts\Repair-PythonMcpTools.ps1` | Clean-reinstall and verify managed Windows, Git, and Docker Python MCP environments without editing client config |
 | `Scripts\Validate-Environment.ps1` | Rerun environment validation |
 | `Hermes\Merge-HermesConfig.ps1` | Dry-run-capable backup and semantic merge |
 | `Hermes\Test-HermesMCPs.ps1` | Test all generated servers and save detailed output |
