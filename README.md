@@ -319,3 +319,8 @@ CI parses every PowerShell file with both tree-sitter and Microsoft's PowerShell
 ## License
 
 No license has been declared yet. The repository owner should add an appropriate license before redistribution.
+
+
+## Optional NEXUS workflow integration
+
+The bootstrapper remains independently useful. The optional NEXUS workstation integration proposal is documented in [Docs/NEXUS-WORKFLOW-INTEGRATION.md](Docs/NEXUS-WORKFLOW-INTEGRATION.md); it does not change default client configuration or enable unattended execution.
