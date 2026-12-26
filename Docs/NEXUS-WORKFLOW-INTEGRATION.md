@@ -23,12 +23,18 @@ The AI-Agent Bootstrapper can eventually provision a developer workstation that 
 - Treat remote agent outputs as untrusted and retain local review before applying changes.
 - Fail closed on certificate, identity, policy, or schema mismatch.
 
-## Implementation sequence
+## Implementation sequence & status
 
-1. Document endpoint and credential requirements without changing current defaults.
-2. Add read-only connectivity discovery and schema compatibility checks.
-3. Add an opt-in configuration preview with secret references, not secret values.
-4. Add explicit apply/rollback with backup and validation.
-5. Test denied roots, malformed URLs, expired credentials, certificate mismatch, and prompt-injection-bearing outputs.
+| Stage | Description | Status | Notes |
+|---|---|---|---|
+| **1** | Document endpoint and credential requirements without changing current defaults. | `[x]` Complete | Documented in this file (`Docs/NEXUS-WORKFLOW-INTEGRATION.md`) and linked from `README.md` (`f3d5eb0`, `308609d`); shared contract published in [`../../nexus-engine/docs/research/cross-project-agent-workflows-and-world-models.md`](../../nexus-engine/docs/research/cross-project-agent-workflows-and-world-models.md). |
+| **2** | Add read-only connectivity discovery and schema compatibility checks. | `[ ]` Planned | Not yet implemented; must validate TLS/Ed25519 identity and fail closed before writing any config. |
+| **3** | Add an opt-in configuration preview with secret references, not secret values. | `[ ]` Planned | Not yet implemented; generated MCP fragments must stay merge-only and secret-free. |
+| **4** | Add explicit apply/rollback with backup and validation. | `[ ]` Planned | Not yet implemented; must reuse atomic replacement + backup pattern (`Merge-HermesConfig.ps1`). |
+| **5** | Test denied roots, malformed URLs, expired credentials, certificate mismatch, and prompt-injection-bearing outputs. | `[ ]` Planned | Blocked on Stages 2–4 implementation; negative security tests required before enabling opt-in apply. |
 
-Reference: [NEXUS shared workflow contract](https://github.com/Shatoshinakamoto/nexus-engine/blob/main/docs/research/cross-project-agent-workflows-and-world-models.md).
+## Externally blocked & environment items
+
+- **Live workstation provisioning:** Live Winget installs, Sysmon driver/service installation, ProcMon scheduled tasks, and Docker Desktop WSL/Hyper-V first-run provisioning require a clean/dedicated interactive Windows 11 target workstation (`Docs/MANUAL-STEPS.md`).
+
+Reference: [NEXUS shared workflow contract (local sibling repo)](../../nexus-engine/docs/research/cross-project-agent-workflows-and-world-models.md) · [Upstream GitHub mirror](https://github.com/Shatoshinakamoto/nexus-engine/blob/main/docs/research/cross-project-agent-workflows-and-world-models.md).
