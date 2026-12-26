@@ -309,11 +309,17 @@ CI parses every PowerShell file with both tree-sitter and Microsoft's PowerShell
 
 ## Documentation
 
+- [`Docs/README.md`](Docs/README.md) (documentation index)
+- [`Docs/CHANGELOG.md`](Docs/CHANGELOG.md)
+- [`Docs/SECURITY-LOG.md`](Docs/SECURITY-LOG.md)
 - [`Docs/ARCHITECTURE.md`](Docs/ARCHITECTURE.md)
 - [`Docs/SECURITY.md`](Docs/SECURITY.md)
 - [`Docs/MANUAL-STEPS.md`](Docs/MANUAL-STEPS.md)
+- [`Docs/MCP-CLIENT-CONFIGS.md`](Docs/MCP-CLIENT-CONFIGS.md)
 - [`Docs/TROUBLESHOOTING.md`](Docs/TROUBLESHOOTING.md)
 - [`Docs/CAPABILITIES.md`](Docs/CAPABILITIES.md)
+- [`Docs/NEXUS-WORKFLOW-INTEGRATION.md`](Docs/NEXUS-WORKFLOW-INTEGRATION.md)
+- [`Docs/project-memory/README.md`](Docs/project-memory/README.md)
 - [`CONTRIBUTING.md`](CONTRIBUTING.md)
 
 ## License
@@ -323,4 +329,4 @@ No license has been declared yet. The repository owner should add an appropriate
 
 ## Optional NEXUS workflow integration
 
-The bootstrapper remains independently useful. The optional NEXUS workstation integration proposal is documented in [Docs/NEXUS-WORKFLOW-INTEGRATION.md](Docs/NEXUS-WORKFLOW-INTEGRATION.md); it does not change default client configuration or enable unattended execution.
+The bootstrapper remains independently useful. The optional NEXUS workstation integration proposal is documented in [`Docs/NEXUS-WORKFLOW-INTEGRATION.md`](Docs/NEXUS-WORKFLOW-INTEGRATION.md) (referencing the shared contract in [`../nexus-engine/docs/research/cross-project-agent-workflows-and-world-models.md`](../nexus-engine/docs/research/cross-project-agent-workflows-and-world-models.md)); it does not change default client configuration or enable unattended execution.

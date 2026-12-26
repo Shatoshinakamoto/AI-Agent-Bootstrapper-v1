@@ -1,6 +1,50 @@
 #requires -Version 7.2
 
+<#
+.SYNOPSIS
+Builds the least-privilege Filesystem MCP access map for an AI-Agent workstation.
+.DESCRIPTION
+Evaluates the AI-Agent root, explicitly approved project roots, and discovered software/config/log/user
+candidates, producing a deduplicated access map with default-deny gates for sensitive directories.
+Security: Enforces least privilege (NIST SP 800-53 AC-6, CWE-276) and prevents path/strict-mode
+failures on partial discovery objects (CWE-755 / NIST SI-17).
+#>
+
 Set-StrictMode -Version Latest
+
+function Get-OptionalPropertyValue {
+    <#
+    .SYNOPSIS
+    Safely reads an optional key or property from a dictionary or PSObject under StrictMode.
+    .DESCRIPTION
+    Supports both IDictionary instances (such as OrderedDictionary fixtures or parsed hashtables)
+    and PSObject/PSCustomObject records without throwing PropertyNotFoundStrict when optional
+    metadata fields (e.g. installLocation, kind) are absent.
+    .PARAMETER InputObject
+    The dictionary or object to inspect. May be $null.
+    .PARAMETER Name
+    The property or dictionary key name to look up.
+    .OUTPUTS
+    System.Object. Returns the property value, or $null when InputObject or the key is absent.
+    .NOTES
+    Security: Prevents unhandled strict-mode exceptions from aborting least-privilege access-map
+    generation when optional discovery metadata is omitted (CWE-755, NIST SI-17).
+    #>
+    [CmdletBinding()]
+    param(
+        [AllowNull()][object]$InputObject,
+        [Parameter(Mandatory)][string]$Name
+    )
+
+    if ($null -eq $InputObject) { return $null }
+    if ($InputObject -is [System.Collections.IDictionary]) {
+        if ($InputObject.Contains($Name)) { return $InputObject[$Name] }
+        return $null
+    }
+    $property = $InputObject.PSObject.Properties[$Name]
+    if ($null -ne $property) { return $property.Value }
+    return $null
+}
 
 function New-AccessMapEntry {
     [CmdletBinding()]
@@ -70,14 +114,18 @@ function Build-McpAccessMap {
         }
     }
 
-    if ($Environment -and $Environment.software) {
-        $softwareItems = if ($Environment.software -is [System.Collections.IDictionary]) {
-            @($Environment.software.Keys | ForEach-Object { [pscustomobject]@{ Name = $_; Value = $Environment.software[$_] } })
+    # SECURITY: Read optional discovery fields via Get-OptionalPropertyValue so missing keys on
+    # dictionaries or PSCustomObjects never trigger StrictMode exceptions, while keeping
+    # Software, Configuration, and ExistingLog roots denied unless explicitly opted in (AC-6).
+    $discoveredSoftware = Get-OptionalPropertyValue -InputObject $Environment -Name 'software'
+    if ($discoveredSoftware) {
+        $softwareItems = if ($discoveredSoftware -is [System.Collections.IDictionary]) {
+            @($discoveredSoftware.Keys | ForEach-Object { [pscustomobject]@{ Name = $_; Value = $discoveredSoftware[$_] } })
         } else {
-            @($Environment.software.PSObject.Properties | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Value = $_.Value } })
+            @($discoveredSoftware.PSObject.Properties | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Value = $_.Value } })
         }
         foreach ($property in $softwareItems) {
-            $location = $property.Value.installLocation
+            $location = Get-OptionalPropertyValue -InputObject $property.Value -Name 'installLocation'
             if ($location -and (Test-Path -LiteralPath $location -PathType Container -ErrorAction SilentlyContinue)) {
                 $reason = if ($IncludeDetectedSoftwareRoots) { "Explicit access to detected $($property.Name) install root. NTFS permissions remain authoritative." } else { "Detected install root for $($property.Name); denied by default because MCPs usually do not need to edit installed software." }
                 $entry = New-AccessMapEntry -Path $location -Category 'Software' -Risk Medium -Reason $reason -Approved ([bool]$IncludeDetectedSoftwareRoots) -Source 'SoftwareDiscovery'
@@ -87,18 +135,27 @@ function Build-McpAccessMap {
     }
 
     foreach ($config in @($ConfigurationLocations)) {
-        $directory = if ($config.kind -eq 'Directory') { $config.path } else { Split-Path -Parent $config.path }
+        $configPath = Get-OptionalPropertyValue -InputObject $config -Name 'path'
+        if (-not $configPath) { continue }
+        $configKind = Get-OptionalPropertyValue -InputObject $config -Name 'kind'
+        $configProduct = Get-OptionalPropertyValue -InputObject $config -Name 'product'
+        $directory = if ($configKind -eq 'Directory') { $configPath } else { Split-Path -Parent $configPath }
         if (-not $directory -or -not (Test-Path -LiteralPath $directory -PathType Container -ErrorAction SilentlyContinue)) { continue }
-        $reason = if ($IncludeSensitiveConfigRoots) { "Explicit access to $($config.product) configuration. This location may contain credentials." } else { "Discovered $($config.product) configuration root; denied by default because it may contain credentials." }
+        $productLabel = if ($configProduct) { $configProduct } else { 'Unknown' }
+        $reason = if ($IncludeSensitiveConfigRoots) { "Explicit access to $productLabel configuration. This location may contain credentials." } else { "Discovered $productLabel configuration root; denied by default because it may contain credentials." }
         $source = if ($IncludeSensitiveConfigRoots) { 'UserOptIn' } else { 'ConfigurationDiscovery' }
         $entry = New-AccessMapEntry -Path $directory -Category 'Configuration' -Risk High -Reason $reason -Approved ([bool]$IncludeSensitiveConfigRoots) -Source $source
         if ($entry) { $entries.Add($entry) }
     }
 
     foreach ($log in @($ExistingLogLocations)) {
-        $directory = if (Test-Path -LiteralPath $log.path -PathType Container -ErrorAction SilentlyContinue) { $log.path } else { Split-Path -Parent $log.path }
+        $logPath = Get-OptionalPropertyValue -InputObject $log -Name 'path'
+        if (-not $logPath) { continue }
+        $logProduct = Get-OptionalPropertyValue -InputObject $log -Name 'product'
+        $directory = if (Test-Path -LiteralPath $logPath -PathType Container -ErrorAction SilentlyContinue) { $logPath } else { Split-Path -Parent $logPath }
         if (-not $directory -or -not (Test-Path -LiteralPath $directory -PathType Container -ErrorAction SilentlyContinue)) { continue }
-        $reason = if ($IncludeExistingLogRoots) { "Explicit access to existing $($log.product) logs; logs can contain sensitive values." } else { "Discovered existing $($log.product) log root; denied by default because logs can contain sensitive values." }
+        $productLabel = if ($logProduct) { $logProduct } else { 'Unknown' }
+        $reason = if ($IncludeExistingLogRoots) { "Explicit access to existing $productLabel logs; logs can contain sensitive values." } else { "Discovered existing $productLabel log root; denied by default because logs can contain sensitive values." }
         $source = if ($IncludeExistingLogRoots) { 'UserOptIn' } else { 'LogDiscovery' }
         $entry = New-AccessMapEntry -Path $directory -Category 'ExistingLog' -Risk High -Reason $reason -Approved ([bool]$IncludeExistingLogRoots) -Source $source
         if ($entry) { $entries.Add($entry) }

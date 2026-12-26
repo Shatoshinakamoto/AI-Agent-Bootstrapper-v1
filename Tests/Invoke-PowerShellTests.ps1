@@ -97,6 +97,19 @@ try {
     Assert-True ($access.filesystemRoots -contains $project) 'Access map includes approved project'
     Assert-True (-not @($access.filesystemRoots | Where-Object { $_ -match '^[A-Za-z]:[\\/]?$' }).Count) 'Access map excludes whole drives by default'
 
+    $softwareInstallDir = Join-Path $temp 'software-install-root'
+    $null = New-Item -ItemType Directory -Path $softwareInstallDir -Force
+    $psObjectEnvironment = [pscustomobject]@{
+        software = [pscustomobject]@{
+            Node = [pscustomobject]@{ commandPath = 'node.exe'; installed = $true }
+            ToolWithRoot = [pscustomobject]@{ commandPath = 'tool.exe'; installed = $true; installLocation = $softwareInstallDir }
+        }
+    }
+    $psObjectAccess = Build-McpAccessMap -AIAgentRoot $agent -Environment $psObjectEnvironment
+    $softwareEntry = $psObjectAccess.entries | Where-Object category -eq 'Software' | Select-Object -First 1
+    Assert-True ($null -ne $softwareEntry -and -not $softwareEntry.approved) 'PSObject software entries without or with installLocation work under strict mode and stay denied by default'
+    Assert-True (-not ($psObjectAccess.filesystemRoots -contains $softwareInstallDir)) 'Denied detected software root is not passed to Filesystem MCP'
+
     $configCandidate = [pscustomobject]@{ product = 'Example'; path = (Join-Path $externalConfigDirectory 'settings.json'); kind = 'File' }
     $logCandidate = [pscustomobject]@{ product = 'Example'; path = (Join-Path $externalLogDirectory 'example.log') }
     Set-Content -LiteralPath $configCandidate.path -Value '{}' -Encoding utf8
